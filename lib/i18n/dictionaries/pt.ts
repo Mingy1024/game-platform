@@ -341,7 +341,7 @@ export const pt: Dictionary = {
       "Fuga do Escritório é um jogo de corrida no escritório: deslize para os lados para trocar de faixa, para cima para pular e para baixo para deslizar. Desvie dos colegas tagarelas e do gerente de projetos fazendo a ronda, não deixe o chefe que vem atrás te alcançar e saia pela porta da empresa para encerrar o expediente. Funciona no celular e no computador.",
     tags: ["4 trechos por partida", "Jogue com um dedo"],
     chip: "4 trechos · cerca de 1 minuto",
-    heroAlt: "Na hora de ir embora, um funcionário desliza por baixo de uma mesa carregada por colegas enquanto o chefe corre atrás dele",
+    heroAlt: "Um funcionário de mochila corre pelo escritório enquanto, mais à frente, dois colegas carregam uma mesa comprida atravessada no corredor",
     board: {
       title: "Relógio de ponto",
       subtitle: "Sinal das 18:00 · O chefe está logo atrás",

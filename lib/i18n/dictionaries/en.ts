@@ -340,7 +340,7 @@ export const en: Dictionary = {
       "Clock-Out Escape is an office runner game: swipe left or right to switch lanes, up to jump and down to slide. Dodge chatty coworkers and the patrolling project manager, keep ahead of the boss chasing you, and burst out the front door to clock out. Plays on phones and computers.",
     tags: ["4 sections per run", "One-finger play"],
     chip: "4 sections · about 1 minute",
-    heroAlt: "At quitting time, an office worker slides under a table board carried by coworkers while the boss chases behind",
+    heroAlt: "An office worker with a backpack runs through the open-plan office as two coworkers carry a long table board across the aisle ahead",
     board: {
       title: "Time clock",
       subtitle: "Bell rings at 18:00 · Your boss is right behind you",
