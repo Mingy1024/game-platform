@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { CHASE, FX, LANE_WIDTH_M, TICKS_PER_SECOND } from "@/lib/games/office-escape/config";
-import { DOOR_STEP_SECONDS, ELEVATOR_DEPTH, JUMPABLE, LAYOUT, MOVING, gazeLane, obstacleAt, openDoorLane, type LinePool, type Obstacle } from "@/lib/games/office-escape/route";
+import { DOOR_STEP_SECONDS, ELEVATOR_DEPTH, JUMPABLE, LAYOUT, MOVING, SLIDEABLE, gazeLane, obstacleAt, openDoorLane, type LinePool, type Obstacle } from "@/lib/games/office-escape/route";
 import type { GameSession } from "@/lib/games/office-escape/session";
 import type { SimEvent } from "@/lib/games/office-escape/sim";
 import { ACTIONS as ACTION_TABLE, apply, buildChar, part } from "./characters";
@@ -60,7 +60,7 @@ type Actor = {
   hitAt?: number;
   /** 障礙（判定資料）；會動的障礙每格照 obstacleAt 擺位置 */
   obstacle?: Obstacle;
-  /** 低空障礙被撞到時往上收起來的部分（布條、桌板） */
+  /** 低空障礙的橫板（布條、桌板）；被撞到後留在原位，主角彎身鑽過去 */
   lift?: THREE.Object3D;
   /** 這個物件自己建的貼圖（電梯樓層顯示），移除時一起釋放 */
   textures?: THREE.Texture[];
@@ -68,6 +68,8 @@ type Actor = {
 
 /** 穿過旋轉門時離中心多遠（門片之間的空隙中間） */
 const DOOR_PATH_X = 0.8;
+/** 撞到低空障礙後，離障礙前後多遠開始彎身鑽過去（公尺） */
+const DUCK_M = 0.65;
 /** 清潔推車在推車人前方多遠（characters.ts 的 cartZ） */
 const CART_AHEAD = 0.82;
 /** 被撞到之後，人往旁邊讓開多少（線寬的一半多一點）：主角從旁邊過去，不重疊也不撞進兩側佈景（R10） */
@@ -748,10 +750,8 @@ export function createScene(options: SceneOptions): SceneHandle {
       return;
     }
     if (hit < 0) return;
-    if (actor.lift) {
-      actor.lift.position.y = Math.min(1, hit / 0.4) * 1.6;
-      return;
-    }
+    // 低空障礙（桌板、布條、欄杆）被撞到後留在原位，不會浮起來；主角爬起來之後彎身鑽過去（見主角的動作）
+    if (SLIDEABLE.has(o.kind)) return;
     if (char && o.kind === "pusher") {
       // 推進來的推車被撞到：連人帶車照原方向繼續推出這條線（推車不會跳位）
       const dirX = wx(o.lane) - wx(o.from ?? o.lane) > 0 ? 1 : -1;
@@ -854,6 +854,17 @@ export function createScene(options: SceneOptions): SceneHandle {
     else if (sim.stun) action = "ready";
     else if (sim.jumpTick > 0) action = "jump";
     else if (sim.slideTick > 0) action = "slide";
+    // 撞到低空障礙後再往前跑：經過障礙底下時自動彎身鑽過去（障礙留在原位，不穿過身體，R10）
+    let duck = -1;
+    if (action === "run") {
+      for (const actor of actors.values()) {
+        const o = actor.obstacle;
+        if (!o || actor.hitAt === undefined || !SLIDEABLE.has(o.kind)) continue;
+        const k = (z - (o.z - DUCK_M)) / (DUCK_M * 2);
+        if (k > 0 && k < 1) duck = k;
+      }
+      if (duck >= 0) action = "slide";
+    }
     // 擠進電梯的那一下
     const elevator = LAYOUT.doors[0];
     if (action === "run" && elevator && sim.segment === 2 && sim.z > elevator.z - 1.2 && sim.z < elevator.z + 1) action = "board";
@@ -869,7 +880,8 @@ export function createScene(options: SceneOptions): SceneHandle {
       pose = ACTIONS.jump.fn((0.16 + sim.jumpProgress * 0.5) * 1.3);
       pose.y = 1.15 * Math.sqrt(Math.max(0, Math.sin(Math.PI * sim.jumpProgress)));
     } else if (action === "slide") {
-      pose = ACTIONS.slide.fn(sim.slideProgress * 0.6);
+      // 自己滑行照滑行進度；撞到後鑽過去照經過障礙的位置（中間那段完全彎下）
+      pose = ACTIONS.slide.fn(duck >= 0 ? 0.03 + duck * 0.54 : sim.slideProgress * 0.6);
     } else if (action === "run") {
       pose = poseOf("run", runnerT);
       pose.roll = Math.max(-0.3, Math.min(0.3, -vx * 0.045));
