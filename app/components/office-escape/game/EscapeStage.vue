@@ -352,14 +352,14 @@ onBeforeUnmount(() => {
 
 // ---- 觸控：左右滑換線、往上滑跳、往下滑滑行；脫身時照方向滑。只追蹤第一根手指，多指不會連跳（E1、E6） ----
 /** done：脫身時這一次手勢已經判過一個方向，放開手指前不再送出（不會一次滑動送出兩個方向，或脫身完接著換線） */
-let tracked: { id: number; x: number; y: number; done?: boolean } | null = null;
+let tracked: { id: number; x: number; y: number; done?: boolean; duringEvent?: boolean } | null = null;
 function onPointerDown(event: PointerEvent) {
   if (event.button !== 0 && event.pointerType === "mouse") return;
   sound.unlock();
   if ((event.target as HTMLElement).closest("[data-no-brake]")) return;
   const state = session.value.getSnapshot();
   if (state.phase !== "running" || state.paused || tracked) return;
-  tracked = { id: event.pointerId, x: event.clientX, y: event.clientY };
+  tracked = { id: event.pointerId, x: event.clientX, y: event.clientY, duringEvent: state.event !== null };
   try {
     (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
   } catch {
@@ -368,6 +368,13 @@ function onPointerDown(event: PointerEvent) {
 }
 function onPointerMove(event: PointerEvent) {
   if (!tracked || tracked.id !== event.pointerId || tracked.done) return;
+  // 脫身期間開始的手勢只給脫身用：脫身結束（超時或滑完）後這一次手勢作廢，不會變成換線或跳
+  const inEvent = session.value.getSnapshot().event !== null;
+  if (inEvent) tracked.duringEvent = true;
+  else if (tracked.duringEvent) {
+    tracked.done = true;
+    return;
+  }
   const dx = event.clientX - tracked.x;
   const dy = event.clientY - tracked.y;
   if (Math.max(Math.abs(dx), Math.abs(dy)) < SWIPE_PX) return;

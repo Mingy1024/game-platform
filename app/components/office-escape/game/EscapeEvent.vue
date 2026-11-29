@@ -16,10 +16,9 @@ const view = computed(() => {
   const s = game.value.snapshot.value;
   const event = s.event;
   if (!event) return null;
-  const line = text.value.lines[event.pool as LinePool][event.line];
   return {
     pool: event.pool as LinePool,
-    prompt: line[0],
+    prompt: text.value.lines[event.pool as LinePool][event.line],
     arrows: event.arrows,
     progress: event.progress,
     left: s.eventLeft ?? 0,

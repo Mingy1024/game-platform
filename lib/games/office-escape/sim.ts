@@ -135,10 +135,14 @@ export class Sim {
   get over() {
     return this.finished || this.caught;
   }
-  /** 在電梯車廂裡（擠進門到從大廳那頭出來）：不能換線，不會穿過車廂之間的隔牆（R10） */
+  /**
+   * 在電梯門前到車廂裡（從換線來不及換完的距離起，到從大廳那頭出來）：不能開始換線，
+   * 過門時一定已經站在某一部的正中間，不會卡在門框或穿過車廂之間的隔牆（R10）
+   */
   get inElevator() {
     const door = LAYOUT.doors[0];
-    return door !== undefined && this.z > door.z - 0.2 && this.z < door.z + ELEVATOR_DEPTH + 0.3;
+    const before = this.speed * MOVE.laneSeconds + 0.2;
+    return door !== undefined && this.segment >= 2 && this.z > door.z - before && this.z < door.z + ELEVATOR_DEPTH + 0.3;
   }
 
   // ---- 操作 ----

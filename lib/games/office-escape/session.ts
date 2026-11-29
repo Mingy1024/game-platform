@@ -56,7 +56,7 @@ export class GameSession {
   autopilot = false;
   /** 測試用：時間倍率 */
   timeScale = 1;
-  /** 減少動態效果：事件不放慢（G6）。只改呈現，模擬仍然一樣，限時照算 */
+  /** 減少動態效果：脫身期間世界暫停不動（不放慢、沒有慢動作；不會在不能閃避時撞到東西，G6），限時照算 */
   reduceMotion = false;
 
   private phase: Phase = "briefing";
@@ -167,14 +167,14 @@ export class GameSession {
       this.resumeDelay -= real;
       return;
     }
-    // 一步一步消耗真實時間：事件期間世界放慢到 20%（減少動態效果時不放慢，G6），
+    // 一步一步消耗真實時間：事件期間世界放慢到 20%（減少動態效果時改成暫停不動、沒有慢動作，G6），
     // 事件在這一格中間出現或結束時，從那一步起換速度；限時以真實時間計，到點立刻算失敗（B11）。
     // 這樣不管一格多長，結果都一樣（和畫面更新率無關）
     let left = real;
     while (left > 1e-12 && this.phase === "running") {
       const active = this.sim.event !== null;
-      const factor = active && !this.reduceMotion ? EVENT.slowFactor : 1;
-      const need = (STEP - this.accumulator) / factor;
+      const factor = active ? (this.reduceMotion ? 0 : EVENT.slowFactor) : 1;
+      const need = factor === 0 ? Infinity : (STEP - this.accumulator) / factor;
       if (active) {
         const remain = EVENT.limitSeconds - this.eventElapsed;
         if (remain <= Math.min(need, left) + 1e-9) {
@@ -186,12 +186,13 @@ export class GameSession {
           continue;
         }
       }
-      if (need > left) {
+      // 浮點容差：剛好在步長邊界上的時間算走完這一步（不同畫面更新率不會差一步）
+      if (need > left + 1e-9) {
         this.accumulator += left * factor;
         if (active) this.eventElapsed += left;
         break;
       }
-      left -= need;
+      left = Math.max(0, left - need);
       if (active) this.eventElapsed += need;
       this.accumulator = 0;
       if (this.autopilot) applyAction(this.sim, autopilotAction(this.sim));

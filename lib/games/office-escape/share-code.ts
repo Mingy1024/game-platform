@@ -22,7 +22,7 @@ export type SharedRun = {
   ending: Ending;
   hidden: boolean;
   newRecord: boolean;
-  /** 衝出大門（或被攔下）時的時鐘，0.1 秒為單位，從 18:00:00 起算 */
+  /** 衝出大門（或被主管追上）時的時鐘，0.1 秒為單位，從 18:00:00 起算 */
   clockTenths: number;
   parts: ScoreParts;
 };
@@ -53,10 +53,13 @@ function fromBase64Url(text: string): Uint8Array | null {
 
 const clampPart = (value: number) => Math.max(0, Math.min(MAX_PART, Math.round(value)));
 
-/** 結局和時鐘要對得上。第 1 版：秒速 ≤ 60.0 秒、準時 60.1–90.0 秒、加班 > 90 秒；第 2 版：秒速 ≤ 60.0、準時 > 60.0、加班不限 */
+/**
+ * 結局和時鐘要對得上。第 1 版：秒速 ≤ 60.0 秒、準時 60.1–90.0 秒、加班 > 90 秒；
+ * 第 2 版：秒速 ≤ 60.0、準時 ≥ 60.0（剛過 60 秒的準時下班四捨五入後是 600，倍率以結局旗標為準）、加班不限
+ */
 function consistent(version: number, ending: Ending, clockTenths: number): boolean {
   if (ending === "fast") return clockTenths <= 600;
-  if (ending === "ontime") return clockTenths > 600 && (version === 2 || clockTenths <= 900);
+  if (ending === "ontime") return version === 2 ? clockTenths >= 600 : clockTenths > 600 && clockTenths <= 900;
   return version === 2 || clockTenths >= 900;
 }
 
@@ -118,8 +121,7 @@ export function toSharedRun(input: {
     ending: input.ending,
     hidden: input.hidden,
     newRecord: input.newRecord,
-    // 進位：剛過 60.0 秒（準時下班）的成績不會被捨成 600（那是秒速下班的上限）
-    clockTenths: Math.ceil((input.clockTicks / TICKS_PER_SECOND) * 10 - 1e-9),
+    clockTenths: Math.round((input.clockTicks / TICKS_PER_SECOND) * 10),
     parts: input.parts,
   };
 }

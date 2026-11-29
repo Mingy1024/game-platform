@@ -307,7 +307,8 @@ export function createScene(options: SceneOptions): SceneHandle {
     root.position.set(0, 0, zone.z);
     scene.add(root);
     const lane = new THREE.Mesh(
-      new THREE.PlaneGeometry(LANE_WIDTH_M * 0.92, zone.length),
+      // 和判定同寬：視線那一整條線（|x − 線| < 0.5 線寬，F3）
+      new THREE.PlaneGeometry(LANE_WIDTH_M, zone.length),
       new THREE.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0.38, depthWrite: false }),
     );
     lane.rotation.x = -Math.PI / 2;
@@ -689,6 +690,8 @@ export function createScene(options: SceneOptions): SceneHandle {
   let last = 0;
   let time = 0;
   let finishAt = -1;
+  /** 穿過旋轉門走哪一側（0：還沒進引導區） */
+  let doorSide = 0;
   /** 主角在畫面上的位置（旋轉門用來對齊門片） */
   const runnerAt = { x: 0, z: 0 };
   let finishFrom = { z: 0, x: 0 };
@@ -739,6 +742,15 @@ export function createScene(options: SceneOptions): SceneHandle {
       actor.lift.position.y = Math.min(1, hit / 0.4) * 1.6;
       return;
     }
+    if (char && o.kind === "pusher") {
+      // 推進來的推車被撞到：連人帶車照原方向繼續推出這條線（推車不會跳位）
+      const dirX = wx(o.lane) - wx(o.from ?? o.lane) > 0 ? 1 : -1;
+      const k = Math.min(1, Math.max(0, (hit - 0.3) / 0.6));
+      char.baseX = wx(o.lane) - dirX * CART_AHEAD + dirX * LANE_WIDTH_M * 1.2 * k * k * (3 - 2 * k);
+      char.baseYaw = (dirX * Math.PI) / 2;
+      actor.action = "push";
+      return;
+    }
     if (char) {
       // 人：拉住或跌倒的動作做完，往旁邊讓半條線（中間那條線往畫面左邊讓）
       const k = Math.min(1, Math.max(0, (hit - 0.75) / 0.4));
@@ -768,11 +780,14 @@ export function createScene(options: SceneOptions): SceneHandle {
 
   function frame(now: number) {
     raf = requestAnimationFrame(frame);
-    const dt = last ? Math.min(0.05, (now - last) / 1000) : 0;
+    const elapsed = last ? (now - last) / 1000 : 0;
     last = now;
+    // 動畫每格最多走 0.05 秒（卡頓時動作不會一下跳太多）；模擬用真實經過的時間（session 自己最多補 0.25 秒），
+    // 畫面很卡時脫身限時也不會被拉長
+    const dt = Math.min(0.05, elapsed);
     if (!session.getSnapshot().paused) time += dt;
     // 遊戲時間由場景的畫面更新推動（和精準停車一樣）；暫停、段落介紹、結算時 session 自己不前進
-    session.update(dt);
+    session.update(elapsed);
     const sim = session.sim;
     const snap = session.getSnapshot();
     // 結算畫面完全蓋住場景、暫停時畫面不動：不用一直繪製（省電，也不拖慢頁面其他工作）
@@ -786,7 +801,7 @@ export function createScene(options: SceneOptions): SceneHandle {
 
     const finishing = snap.phase === "finishing";
     const caught = sim.caught;
-    // 衝出大門後主角繼續跑出門外、轉身歡呼；被攔下時主管出現在前面
+    // 衝出大門後主角繼續跑出門外、轉身歡呼；被主管追上時主管從背後抓住主角
     let z = sim.z;
     let x = wx(sim.x);
     // 衝出大門：從目前的位置平順地跑過旋轉門、跑到門外 8 公尺處停下（不瞬移）
@@ -805,7 +820,10 @@ export function createScene(options: SceneOptions): SceneHandle {
     } else if (sim.segment === 3) {
       // 接近旋轉門：走偏離中心 0.8 公尺的路線，從兩片門片之間穿過去（不撞中間的軸、不穿過玻璃，R10）
       const k = Math.min(1, Math.max(0, (5 - (LAYOUT.total - z)) / 3));
-      const target = Math.abs(x) < 0.2 ? DOOR_PATH_X : Math.sign(x) * DOOR_PATH_X;
+      // 進入引導區時決定走哪一側，之後固定（換線也不會在兩側之間跳）
+      if (k <= 0) doorSide = 0;
+      else if (doorSide === 0) doorSide = x < -0.2 ? -1 : 1;
+      const target = doorSide * DOOR_PATH_X;
       x += (target - x) * k;
     }
     runnerAt.x = x;
@@ -967,6 +985,7 @@ export function createScene(options: SceneOptions): SceneHandle {
     hidden.clear();
     finishAt = -1;
     caughtAt = -1;
+    doorSide = 0;
     if (confetti) {
       scene.remove(confetti);
       confetti.geometry.dispose();
@@ -1039,13 +1058,11 @@ export function createScene(options: SceneOptions): SceneHandle {
     destroy() {
       disposed.value = true;
       cancelAnimationFrame(raf);
-      for (const actor of actors.values()) {
-        scene.remove(actor.root);
-        dispose(actor.root);
-      }
+      for (const actor of actors.values()) removeActor(actor);
       actors.clear();
-      dispose(scene);
+      // 佈景由自己的資源管理釋放（先移出場景，後面遍歷場景時不會再釋放一次）
       environment.dispose();
+      dispose(scene);
       renderer.dispose();
       // 馬上釋放 WebGL context，重複進出遊戲不會累積（H7）
       renderer.forceContextLoss();

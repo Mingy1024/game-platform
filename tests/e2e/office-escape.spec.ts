@@ -688,7 +688,7 @@ test.describe("補充：操作、特效與錯誤處理", () => {
     expect(prevented).toBe(true);
   });
 
-  test("G6 減少動態效果：突發事件不放慢", async ({ page }) => {
+  test("G6 減少動態效果：脫身期間世界暫停不動（沒有慢動作）", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await enter(page);
     await page.evaluate(() => {
@@ -700,8 +700,8 @@ test.describe("補充：操作、特效與錯誤處理", () => {
     const z0 = await page.evaluate(() => window.__officeEscape.session.sim.z);
     await page.waitForTimeout(600);
     const z1 = await page.evaluate(() => window.__officeEscape.session.sim.z);
-    // 不放慢：0.6 秒至少走 2 公尺（放慢到 20% 只會走不到 0.8 公尺）
-    expect(z1 - z0).toBeGreaterThan(2);
+    // 暫停不動：脫身期間不前進，不會在不能閃避時撞到東西
+    expect(z1 - z0).toBe(0);
   });
 
   test("F9 F10 加班結局：被主管追上顯示「離大門還有 N 公尺」和 ×1.0，沒有稱號；準時下班 ×1.5", async ({ page }) => {

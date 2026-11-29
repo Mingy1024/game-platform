@@ -494,7 +494,7 @@ describe("B16 D7 第 4 段與讀卡機", () => {
     session.update(0.25);
     expect(session.sim.z).toBeGreaterThan(z);
   });
-  it("G6 減少動態效果：突發事件不放慢（限時仍然照算）", () => {
+  it("G6 減少動態效果：脫身期間世界暫停不動（沒有慢動作），限時仍然照算", () => {
     const run = (reduce: boolean) => {
       const session = new GameSession(5);
       session.reduceMotion = reduce;
@@ -507,7 +507,17 @@ describe("B16 D7 第 4 段與讀卡機", () => {
       session.update(0.25);
       return session.sim.z - z;
     };
-    expect(run(true)).toBeGreaterThan(run(false) * 3);
+    expect(run(true)).toBe(0);
+    expect(run(false)).toBeGreaterThan(0);
+    // 限時照算：2.5 秒後脫身失敗
+    const session = new GameSession(5);
+    session.reduceMotion = true;
+    session.depart();
+    session.sim.z = 46 - 0.5;
+    session.update(0.1);
+    for (let i = 0; i < 10; i++) session.update(0.25);
+    expect(session.getSnapshot().event).toBeNull();
+    expect(session.sim.stun?.kind).toBe("held");
   });
 });
 
@@ -687,5 +697,28 @@ describe("2026-11-29 Codex 審查第 1 輪的修正", () => {
     // 2.5 秒 × 20% 速度 ≈ 0.5 秒的模擬時間（±1 步）
     expect(Math.abs(results[0].ticks - sec(0.5))).toBeLessThanOrEqual(1);
     expect(results[0].stun).toBe("held");
+  });
+});
+
+describe("2026-11-29 Codex 審查第 2 輪的修正", () => {
+  it("電梯門前換線來不及換完的距離內不能開始換線（過門時一定站在某部正中間）", () => {
+    const door = LAYOUT.doors[0];
+    const sim = new Sim(rollRun(1));
+    sim.segment = 2;
+    sim.z = door.z - 0.8;
+    sim.moveLane(1);
+    expect(sim.lane).toBe(0);
+    sim.z = door.z - 3;
+    sim.moveLane(1);
+    expect(sim.lane).toBe(1);
+  });
+  it("同樣的經過時間，不同畫面更新率走的步數相同（步長邊界的浮點容差）", () => {
+    const steps = [30, 60, 144].map((fps) => {
+      const session = new GameSession(1);
+      session.depart();
+      for (let i = 0; i < fps; i++) session.update(1 / fps);
+      return session.sim.tick;
+    });
+    expect(steps).toEqual([120, 120, 120]);
   });
 });

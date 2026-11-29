@@ -170,11 +170,13 @@ describe("J4 J7 成績代碼", () => {
     // 第 2 版：加班（被主管追上）不限時間
     expect(decodeRun(encodeRun({ ...toSharedRun(run), ending: "overtime", hidden: false, clockTenths: 300 }))?.total).toBe(2945);
   });
-  it("剛過 60 秒的準時下班也能分享：7200 tick 是秒速、7201～7206 tick 是準時，往返編解碼都成功", () => {
+  it("剛過 60 秒的準時下班也能分享：7200 tick 是秒速、7201～7206 tick 是準時，往返編解碼都成功；時間照四捨五入（和結算畫面一致）", () => {
     for (const [ticks, ending] of [[7200, "fast"], [7201, "ontime"], [7205, "ontime"], [7206, "ontime"]] as const) {
       const decoded = decodeRun(encodeRun(toSharedRun({ ...run, ending, clockTicks: ticks })));
       expect(decoded?.ending, `${ticks}`).toBe(ending);
     }
+    expect(toSharedRun({ ...run, clockTicks: 1190 }).clockTenths).toBe(99);
+    expect(clockFromTenths(99)).toBe("18:00:09");
   });
   it("第 1 版的舊分享連結照樣能解：主管距離分當 0，加班仍要超過 90 秒", () => {
     const v1 = (ending: number, tenths: number) => {
@@ -289,16 +291,15 @@ describe("T 排行榜（SQL）", () => {
 });
 
 describe("K 台詞與 SEO", () => {
-  it("K5 每個語言三個台詞庫各 20 句，每句都有提問與三個不同的選項", () => {
+  it("K5 每個語言三個台詞庫各 20 句（滑動脫身只顯示一句台詞，不再有三個回話選項），同一庫不重複", () => {
     for (const locale of LOCALES) {
       const lines = dictionaries[locale].officeEscape.lines;
       for (const pool of ["coworker", "boss", "group"] as const) {
         expect(lines[pool], `${locale} ${pool}`).toHaveLength(20);
-        for (const line of lines[pool]) {
-          expect(line, `${locale} ${pool}`).toHaveLength(4);
-          expect(new Set(line.slice(1)).size, `${locale} ${line[0]}`).toBe(3);
-        }
+        for (const line of lines[pool]) expect(typeof line, `${locale} ${pool}`).toBe("string");
+        expect(new Set(lines[pool]).size, `${locale} ${pool}`).toBe(20);
       }
+      expect("normal" in dictionaries[locale].officeEscape.event).toBe(false);
     }
     expect(zhTW.officeEscape.lines.boss).toHaveLength(20);
   });
