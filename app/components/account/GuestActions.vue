@@ -81,57 +81,28 @@ async function toggle() {
   busy.value = false;
 }
 
-const plain = "press inline-flex min-h-12 items-center rounded-full border border-line bg-card px-[22px] font-bold disabled:opacity-60";
 </script>
 
 <template>
-  <section aria-labelledby="guest-actions" class="mt-10 flex flex-col gap-3 border-t border-line pt-6" data-testid="guest-actions">
-    <h2 id="guest-actions" class="text-xl font-extrabold">訪客</h2>
+  <section aria-labelledby="guest-actions" class="mt-[30px] border-t border-line pt-5" data-testid="guest-actions">
+    <h2 id="guest-actions" class="mb-2.5 text-lg font-black">訪客</h2>
 
-    <p v-if="consentRequired" class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[15px]">
-      <span id="consent-label" class="font-bold">上全站排行</span>
-      <button
-        type="button"
-        role="switch"
-        :aria-checked="on"
-        aria-labelledby="consent-label"
-        :disabled="busy"
-        data-testid="consent-switch"
-        :class="`press min-h-11 min-w-16 rounded-full px-4 font-bold disabled:opacity-60 ${on ? 'bg-sign text-white' : 'border border-line bg-card text-muted'}`"
-        @click="toggle"
-      >
-        {{ on ? "開" : "關" }}
-      </button>
-      <span class="text-muted">{{ nick !== null ? "關掉等於刪除訪客紀錄" : "打開後，下一局的成績會用訪客暱稱上榜" }}</span>
+    <p v-if="consentRequired" class="mb-2.5 flex flex-wrap items-center gap-3">
+      <span id="consent-label" class="font-extrabold">上全站排行</span>
+      <ToggleSwitch :on="on" on-text="開" off-text="關" labelledby="consent-label" :disabled="busy" data-testid="consent-switch" @toggle="toggle" />
+      <span class="text-caption text-dim">{{ nick !== null ? "關掉等於刪除訪客紀錄" : "打開後，下一局的成績會用訪客暱稱上榜" }}</span>
     </p>
 
     <template v-if="nick !== null">
-      <div
-        v-if="confirming"
-        role="alertdialog"
-        aria-labelledby="guest-delete-title"
-        aria-describedby="guest-delete-text"
-        class="flex max-w-xl flex-col gap-3 rounded-[18px] border-2 border-express bg-card px-4 py-[18px]"
-      >
-        <h3 id="guest-delete-title" class="text-[22px] font-black text-express-deep">刪除訪客紀錄？</h3>
-        <p id="guest-delete-text" class="leading-relaxed">
-          「<strong>{{ target?.nick ?? nick }}</strong>」會從排行榜移除，紀錄全部刪掉，<strong>無法復原</strong>。
-        </p>
-        <div class="mt-1 flex flex-col gap-2 sm:flex-row">
-          <button
-            type="button"
-            :disabled="busy"
-            data-testid="guest-delete-confirm"
-            class="press min-h-13 flex-1 rounded-full bg-express-deep px-6 text-[17px] font-bold text-white disabled:opacity-60"
-            @click="confirmDelete"
-          >
-            確定刪除
-          </button>
+      <ConfirmBox v-if="confirming" title-id="guest-delete-title" text-id="guest-delete-text" title="刪除訪客紀錄？">
+        <p>「<strong>{{ target?.nick ?? nick }}</strong>」會從排行榜移除，紀錄全部刪掉，<strong>無法復原</strong>。</p>
+        <template #actions>
+          <button type="button" :disabled="busy" data-testid="guest-delete-confirm" :class="buttonClass('danger')" @click="confirmDelete">確定刪除</button>
           <button
             ref="cancel"
             type="button"
             :disabled="busy"
-            class="press min-h-13 flex-1 rounded-full border border-line bg-card px-6 text-[17px] font-bold disabled:opacity-60"
+            :class="buttonClass('outline')"
             @click="
               confirming = false;
               failed = false;
@@ -139,18 +110,16 @@ const plain = "press inline-flex min-h-12 items-center rounded-full border borde
           >
             取消
           </button>
-        </div>
+        </template>
+      </ConfirmBox>
+      <div v-else>
+        <button type="button" :disabled="busy" data-testid="guest-delete" :class="buttonClass('dangerOutline')" @click="openConfirm">刪除訪客紀錄</button>
       </div>
-      <div v-else class="flex flex-wrap gap-3">
-        <button type="button" :disabled="busy" data-testid="guest-delete" :class="`${plain} text-express-deep`" @click="openConfirm">
-          刪除訪客紀錄
-        </button>
-      </div>
-      <p v-if="!confirming" class="text-[15px] text-muted">會從排行榜移除，這台裝置上的紀錄也會清掉，無法復原。之後再玩會是新的訪客。</p>
+      <p v-if="!confirming" class="mt-2.5 text-caption text-dim">會從排行榜移除，這台裝置上的紀錄也會清掉，無法復原。之後再玩會是新的訪客。</p>
     </template>
 
-    <div v-if="failed" role="alert" class="max-w-xl rounded-[14px] border-[1.5px] border-express bg-edge-tint px-3.5 py-3">
-      沒有成功，等一下再試一次。
-    </div>
+    <p v-if="failed" role="alert" class="mt-3 flex items-center gap-1.5 text-sm font-extrabold text-action">
+      <Icon name="alert" :size="18" />沒有成功，等一下再試一次。
+    </p>
   </section>
 </template>

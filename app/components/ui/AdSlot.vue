@@ -35,13 +35,19 @@ const config = computed(() => slots[slotId]);
     v-if="mode === 'mock' && config.enabled"
     :aria-label="label"
     :data-ad-slot="slotId"
-    :class="config.mobile ? '' : 'hidden lg:block'"
+    :class="`mt-[26px] rounded-[14px] border-[1.5px] border-dashed border-line bg-[var(--ad-tint)] px-3.5 pb-3.5 pt-2.5 md:mt-[34px] ${config.mobile ? '' : 'hidden lg:block'}`"
   >
-    <p class="mb-1 text-sm text-muted">{{ label }}</p>
+    <p class="mb-2 text-micro font-extrabold text-dim">{{ label }}</p>
     <div
-      :class="`flex items-center justify-center rounded-xl border-2 border-dashed border-line bg-card text-sm text-muted ${config.size}`"
+      :class="`ad-box grid place-items-center rounded-[10px] text-sm font-bold text-dim ${config.size}`"
     >
       {{ mockText }}（{{ slotId }}）
     </div>
   </aside>
 </template>
+
+<style scoped>
+.ad-box {
+  background: repeating-linear-gradient(135deg, var(--ad-stripe-a) 0 12px, var(--ad-stripe-b) 12px 24px);
+}
+</style>

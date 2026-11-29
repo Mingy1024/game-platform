@@ -36,7 +36,7 @@ describe("J6 成績圖", () => {
     await init(readFileSync("node_modules/satori/yoga.wasm"));
   });
 
-  it.each(LOCALES)("%s 的版面排得出來，尺寸 1080×1350", async (locale) => {
+  it.each(LOCALES)("%s 的版面排得出來，尺寸 1200×630", async (locale) => {
     const run = decodeRun(code);
     expect(run).not.toBeNull();
     const svg = await satori(cardTree(run!, locale, hero) as never, { ...CARD_SIZE, fonts });

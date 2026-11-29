@@ -3,13 +3,13 @@
  * {name} 這種佔位符由 lib/i18n/format.ts 的 fmt() 代入。
  */
 export const zhTW = {
-  brand: "遊戲小站",
+  brand: "小小卡匣",
   tagline: "免下載、免登入，點開就玩",
   description:
-    "遊戲小站收錄可以直接在瀏覽器玩的原創小遊戲，手機和電腦都能玩，不用下載、不用註冊。",
+    "小小卡匣收錄可以直接在瀏覽器玩的原創小遊戲，手機和電腦都能玩，不用下載、不用註冊。",
   nav: {
     label: "主要導覽",
-    games: "全部遊戲",
+    games: "遊戲",
     hot: "熱門榜",
     me: "我的紀錄",
     openMenu: "開啟選單",
@@ -32,8 +32,7 @@ export const zhTW = {
   },
   actions: {
     play: "開始玩",
-    allGames: "看全部遊戲",
-    backToGames: "回全部遊戲",
+    gamesArea: "回首頁遊戲區",
     backHome: "回首頁",
   },
   ads: {
@@ -47,12 +46,14 @@ export const zhTW = {
     home: "首頁",
   },
   home: {
-    lead: "手機、電腦都能玩的小遊戲，一局一兩分鐘。選一款，直接開始。",
+    devices: "手機、電腦都能玩",
     featured: "本站主推",
-    previous: "上一站",
-    next: "下一站",
+    featuredArt: "原創小遊戲卡匣",
     categoriesTitle: "依分類找遊戲",
-    latestTitle: "最新遊戲",
+    all: "全部",
+    allGamesTitle: "所有遊戲",
+    categoryGames: "{name}遊戲",
+    noGames: "這個分類目前沒有遊戲。",
     hotTitle: "熱門榜",
     hotMore: "看完整熱門榜",
     hotCaption: "熱門遊戲排行",
@@ -328,6 +329,7 @@ export const zhTW = {
       freeNote: "看看誰停得最準",
       stopped: "5 站停準 {count} 站",
       newRecord: "新紀錄",
+      points: "分",
     },
     shared: {
       banner: "朋友拿到 {score} 分。換你挑戰！",
@@ -916,6 +918,7 @@ export const zhTW = {
     card: {
       invite: "你送得更穩嗎？",
       newRecord: "新紀錄",
+      grade: "評級 {grade}",
       soup: "湯量",
       temp: "溫度",
       time: "時間",

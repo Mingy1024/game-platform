@@ -51,7 +51,7 @@ function cardText(locale, d) {
   ].join("");
 }
 
-const COMMON = "0123456789 ,.·/+-−×:：()（）！？!?%";
+const COMMON = "0123456789 \u3000,.·/+-−×:：()（）！？!?%";
 const text = (ids) => [...new Set((ids.map((id) => cardText(id, locales[id])).join("") + COMMON))].sort().join("");
 
 const FONTS = [

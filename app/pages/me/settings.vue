@@ -8,14 +8,12 @@ usePageMeta({ title: "帳號設定", description: "修改在排行榜和成績�
 </script>
 
 <template>
-  <Container class="py-6 sm:py-10">
-    <div class="flex max-w-xl flex-col gap-4">
-      <NuxtLink to="/me" class="flex min-h-11 items-center gap-1 self-start font-bold text-sign">
-        <Icon name="left" :size="18" />
-        我的紀錄
-      </NuxtLink>
-      <h1 class="-mt-1.5 text-[32px] font-black text-sign">帳號設定</h1>
-      <NickSettings :labels="t.account" />
-    </div>
+  <Container class="pb-7 pt-[18px] md:pb-10 md:pt-[26px]">
+    <NuxtLink to="/me" class="inline-flex min-h-11 items-center gap-1 font-extrabold text-hl">
+      <Icon name="left" :size="18" />
+      我的紀錄
+    </NuxtLink>
+    <h1 class="mb-3.5 mt-1 text-[30px] font-black">帳號設定</h1>
+    <NickSettings :labels="t.account" />
   </Container>
 </template>

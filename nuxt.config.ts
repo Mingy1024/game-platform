@@ -43,8 +43,12 @@ export default defineNuxtConfig({
 
   app: {
     head: {
-      meta: [{ name: "theme-color", content: "#1d3a8f" }],
-      link: [{ rel: "icon", href: "/favicon.ico", sizes: "any" }],
+      // 頁首底色（tokens.css 的 --header）；這裡是 HTML 屬性，讀不到 CSS 變數，換色時要一起改
+      meta: [{ name: "theme-color", content: "#fffdfc" }],
+      link: [
+        { rel: "icon", href: "/favicon.ico", sizes: "any" },
+        { rel: "icon", href: "/favicon.svg", type: "image/svg+xml" },
+      ],
     },
   },
 

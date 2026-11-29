@@ -314,7 +314,7 @@ test("J5 J6 J7 分享：電腦有五個按鈕，手機支援時用系統分享�
     await image.decode();
     return [image.naturalWidth, image.naturalHeight];
   });
-  expect(size).toEqual([1080, 1350]);
+  expect(size).toEqual([1200, 630]);
 
   if (isMobile) {
     await page.getByTestId("share-native").click();

@@ -34,9 +34,9 @@ const formatted = computed(() => (count.value === null ? "" : formatNumber(count
     :title="fmt(template, { count: formatted })"
     class="inline-flex items-center gap-2 whitespace-nowrap rounded-full border-2 border-line bg-card py-1 pl-1 pr-3 text-sm font-bold"
   >
-    <span class="flex size-7 items-center justify-center rounded-full bg-express text-white">
+    <span class="flex size-7 items-center justify-center rounded-full bg-action text-on-action">
       <Icon name="play" :size="16" />
     </span>
-    <span>{{ parts.before }}<strong class="text-base tabular-nums text-express">{{ formatted }}</strong>{{ parts.after }}</span>
+    <span>{{ parts.before }}<strong class="text-base tabular-nums text-action">{{ formatted }}</strong>{{ parts.after }}</span>
   </span>
 </template>

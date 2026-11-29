@@ -447,7 +447,7 @@ const controls = computed(() => [
 ]);
 
 const barButton =
-  "flex min-h-11 min-w-11 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-white/10 px-3 text-sm font-bold hover:bg-white/20";
+  "flex min-h-11 min-w-11 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-stage-text/10 px-3 text-sm font-bold hover:bg-stage-text/20";
 </script>
 
 <template>
@@ -459,25 +459,25 @@ const barButton =
       data-testid="game-stage"
       :data-phase="phase"
       :data-reduced-motion="reduced"
-      class="on-dark fixed inset-0 z-50 flex flex-col overflow-hidden bg-canvas text-white"
+      class="on-dark fixed inset-0 z-50 flex flex-col overflow-hidden bg-stage text-stage-text"
     >
-      <div class="flex h-14 shrink-0 items-center gap-2 border-b border-[#222838] bg-[#0b0e14] px-2 md:px-5">
+      <div class="flex h-14 shrink-0 items-center gap-2 border-b border-[var(--stage-top-line)] bg-stage-bar px-2 md:px-5">
         <button type="button" :class="barButton" :aria-label="text.stage.back" data-testid="back-button" :disabled="leaving" @click="exit(false)">
           <Icon name="left" :size="18" />
           <span class="hidden md:inline">{{ text.stage.back }}</span>
         </button>
         <p class="min-w-0 flex-1 truncate text-center font-extrabold md:text-left md:text-lg">
-          {{ text.title }} <span class="hidden font-bold text-[#aab3c5] md:inline">· {{ modeName }}</span>
+          {{ text.title }} <span class="hidden font-bold text-[var(--stage-label)] md:inline">· {{ modeName }}</span>
         </p>
         <button type="button" :class="`${barButton} hidden md:flex`" :disabled="phase === 'final'" @click="session.togglePause()">
           <Icon name="pause" :size="18" />
           {{ text.stage.pause }}
-          <kbd class="rounded bg-white/15 px-1.5 text-xs">P</kbd>
+          <kbd class="rounded bg-stage-text/15 px-1.5 text-xs">P</kbd>
         </button>
         <button type="button" :class="barButton" :aria-label="text.stage.restart" @click="restart">
           <Icon name="restart" :size="18" />
           <span class="hidden md:inline">{{ text.stage.restart }}</span>
-          <kbd class="hidden rounded bg-white/15 px-1.5 text-xs md:inline">R</kbd>
+          <kbd class="hidden rounded bg-stage-text/15 px-1.5 text-xs md:inline">R</kbd>
         </button>
         <button
           v-if="canFullscreen"
@@ -488,15 +488,15 @@ const barButton =
         >
           <Icon name="expand" :size="18" />
           <span class="hidden md:inline">{{ fullscreen ? text.stage.exitFullscreen : text.stage.fullscreen }}</span>
-          <kbd class="hidden rounded bg-white/15 px-1.5 text-xs md:inline">F</kbd>
+          <kbd class="hidden rounded bg-stage-text/15 px-1.5 text-xs md:inline">F</kbd>
         </button>
       </div>
 
       <div class="ps-layout min-h-0 flex-1">
-        <section :aria-label="text.stage.route" class="ps-side ps-side-left rounded-2xl bg-sign-deep p-4">
+        <section :aria-label="text.stage.route" class="ps-side ps-side-left rounded-2xl bg-stage-bar p-4">
           <div class="flex items-baseline justify-between gap-2 px-1 pb-2">
             <h2 class="text-lg font-extrabold">{{ text.stage.route }}</h2>
-            <span class="text-sm font-extrabold tabular-nums text-edge" data-testid="running-total">{{ pointsText }}</span>
+            <span class="text-sm font-extrabold tabular-nums text-stage-accent" data-testid="running-total">{{ pointsText }}</span>
           </div>
           <RouteList />
         </section>
@@ -528,7 +528,7 @@ const barButton =
               class="pointer-events-none absolute inset-0"
               data-testid="focus-lines"
             >
-              <div class="ps-flash absolute inset-0 bg-white" />
+              <div class="ps-flash absolute inset-0 bg-stage-card" />
               <div class="ps-focus absolute inset-0" />
             </div>
             <div v-if="judged?.judgement === 'miss' && judged.error > 0" class="ps-vignette pointer-events-none absolute inset-0" />
@@ -544,8 +544,8 @@ const barButton =
               :style="{ top: u(108) }"
               data-testid="zoom-plate"
             >
-              <Plate from="#1d3a8f" to="#152b6b" :tag="text.hud.last">
-                <Icon name="search" :size="22" class="text-edge" />
+              <Plate from="var(--ps-navy)" to="var(--ps-navy-deep)" :tag="text.hud.last">
+                <Icon name="search" :size="22" class="text-stage-accent" />
                 {{ FX.zoomAt }} m
               </Plate>
             </div>
@@ -561,13 +561,13 @@ const barButton =
                 :to="judgementColor[judged.judgement].to"
                 :size="judged.judgement === 'perfect' ? 36 : 32"
               >
-                <Icon v-if="judged.judgement === 'perfect'" name="star" :size="24" class="text-edge" />
+                <Icon v-if="judged.judgement === 'perfect'" name="star" :size="24" class="text-stage-accent" />
                 {{ judgedTitle }}
               </Plate>
               <span
                 v-if="judged.score > 0"
-                :class="`rounded-full bg-white font-black tabular-nums text-signal ${reduced ? '' : 'ps-float'}`"
-                :style="{ fontSize: u(17), padding: `${u(4)} ${u(14)}`, boxShadow: `0 ${u(3)} ${u(6)} rgba(16,19,26,0.35)` }"
+                :class="`rounded-full bg-stage-card font-black tabular-nums text-[var(--ps-perfect-to)] ${reduced ? '' : 'ps-float'}`"
+                :style="{ fontSize: u(17), padding: `${u(4)} ${u(14)}`, boxShadow: `0 ${u(3)} ${u(6)} color-mix(in srgb, var(--stage-shade) 35%, transparent)` }"
               >
                 +{{ formatNumber(judged.score, locale) }}
               </span>
@@ -609,47 +609,47 @@ const barButton =
             "
           />
 
-          <div v-if="status === 'loading'" class="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-canvas" data-no-brake role="status">
-            <span class="ps-spinner size-10 rounded-full border-4 border-white/20 border-t-edge" />
-            <p class="font-bold text-[#c9cfd8]">{{ text.stage.loading }}</p>
+          <div v-if="status === 'loading'" class="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-stage" data-no-brake role="status">
+            <span class="ps-spinner size-10 rounded-full border-4 border-stage-text/20 border-t-accent" />
+            <p class="font-bold text-[var(--stage-sub)]">{{ text.stage.loading }}</p>
           </div>
           <div
             v-if="status === 'error'"
-            class="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-canvas p-6 text-center"
+            class="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-stage p-6 text-center"
             data-no-brake
             role="alert"
             data-testid="game-error"
           >
             <p class="text-xl font-extrabold">{{ text.stage.errorTitle }}</p>
-            <p class="text-[#c9cfd8]">{{ text.stage.errorBody }}</p>
-            <button type="button" class="press mt-2 min-h-12 cursor-pointer rounded-full bg-express px-8 text-lg font-bold text-white" @click="attempt++">
+            <p class="text-[var(--stage-sub)]">{{ text.stage.errorBody }}</p>
+            <button type="button" class="press mt-2 min-h-13 cursor-pointer rounded-2xl bg-stage-primary px-6 text-[17px] font-black text-stage-text shadow-[0_4px_0_var(--stage-primary-deep)]" @click="attempt++">
               {{ text.stage.retry }}
             </button>
           </div>
         </div>
 
-        <section :aria-label="text.stage.controls" class="ps-side ps-side-right rounded-2xl bg-[#1b2030] p-4 text-sm">
+        <section :aria-label="text.stage.controls" class="ps-side ps-side-right rounded-2xl bg-[var(--stage-bar)] p-4 text-sm">
           <h2 class="text-lg font-extrabold">{{ text.stage.controls }}</h2>
           <dl class="mt-2 flex flex-col gap-2">
             <div v-for="[label, value] in controls" :key="label" class="flex justify-between gap-3">
               <dt class="font-bold">{{ label }}</dt>
-              <dd class="text-right text-[#c9cfd8]">{{ value }}</dd>
+              <dd class="text-right text-[var(--stage-sub)]">{{ value }}</dd>
             </div>
           </dl>
-          <p class="mt-3 border-t border-[#2a3040] pt-3 leading-relaxed text-[#aab3c5]">{{ text.stage.backHint }}</p>
+          <p class="mt-3 border-t border-[var(--stage-track)] pt-3 leading-relaxed text-[var(--stage-label)]">{{ text.stage.backHint }}</p>
         </section>
 
         <section :aria-label="text.stage.route" class="ps-below flex-col gap-3 px-4 pb-4 pt-3">
           <div class="flex items-baseline justify-between gap-2">
             <h2 class="font-extrabold">{{ text.stage.route }}</h2>
-            <span class="text-sm font-extrabold tabular-nums text-edge">
+            <span class="text-sm font-extrabold tabular-nums text-stage-accent">
               {{ pointsText }}{{ multiplierNow && multiplierNow > 1 ? ` · ×${multiplierNow.toFixed(1)}` : "" }}
             </span>
           </div>
-          <div class="rounded-2xl bg-sign-deep px-1.5 pb-2.5 pt-3">
+          <div class="rounded-2xl bg-stage-bar px-1.5 pb-2.5 pt-3">
             <RouteStrip :route="route" :current="phase === 'final' ? 5 : index" :detailed="false" :text="text" :locale="locale" />
           </div>
-          <p class="text-center text-xs leading-relaxed text-[#aab3c5]">{{ text.stage.touchHint }}</p>
+          <p class="text-center text-xs leading-relaxed text-[var(--stage-label)]">{{ text.stage.touchHint }}</p>
         </section>
       </div>
 

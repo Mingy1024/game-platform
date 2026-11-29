@@ -37,20 +37,20 @@ const compact = computed(() => COMPACT_SCRIPT.includes(locale));
         :aria-current="status(index).active ? 'step' : undefined"
         class="relative flex min-h-8 items-center gap-2.5 px-1.5"
       >
-        <span v-if="index > 0" aria-hidden="true" class="absolute left-[15px] top-0 h-1/2 w-1 -translate-x-1/2 bg-[#3a4f8f]" />
+        <span v-if="index > 0" aria-hidden="true" class="absolute left-[15px] top-0 h-1/2 w-[3px] -translate-x-1/2 bg-line" />
         <span
           v-if="index < route.stops.length - 1"
           aria-hidden="true"
-          class="absolute bottom-0 left-[15px] h-1/2 w-1 -translate-x-1/2 bg-[#3a4f8f]"
+          class="absolute bottom-0 left-[15px] h-1/2 w-[3px] -translate-x-1/2 bg-line"
         />
-        <span class="relative"><RouteDot v-bind="status(index)" :size="18" /></span>
+        <span class="relative"><RouteDot v-bind="status(index)" :size="18" light /></span>
         <span class="min-w-0 flex-1 truncate font-extrabold">{{ names[index] }}</span>
-        <span class="flex shrink-0 items-center gap-1 text-sm text-[#c9cfd8]">
-          <WeatherIcon :rain="stop.rain" />
+        <span class="flex shrink-0 items-center gap-1 text-sm text-dim">
+          <WeatherIcon :rain="stop.rain" light />
           <span class="sr-only">{{ stop.rain ? text.weather.rain : text.weather.clear }}・</span>
           {{ shortGrade(stop, text) }}
         </span>
-        <span class="w-[4.5rem] shrink-0 text-right text-sm tabular-nums text-[#aab3c5]">{{ stop.speedKmh }} km/h</span>
+        <span class="w-[4.5rem] shrink-0 text-right text-sm tabular-nums text-dim">{{ stop.speedKmh }} km/h</span>
       </li>
     </ol>
   </template>

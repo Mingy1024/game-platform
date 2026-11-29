@@ -71,16 +71,16 @@ const reducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
 watch(reducedMotion, (value) => {
   if (value) gradeShown.value = true;
 });
-const gradeColor = { S: "#a8372c", A: "#c7802a", B: "#3d6fa8", C: "#5b6b67" } as const;
-const primary = { minHeight: `max(44px, ${u(52)})`, borderRadius: u(16), background: "#a8372c", color: "#fff", boxShadow: `0 ${u(4)} 0 #6f211a`, fontSize: u(17), fontWeight: 900 };
-const secondary = { minHeight: `max(44px, ${u(52)})`, borderRadius: u(16), background: "#e4ece8", color: "#23302d", fontSize: u(17), fontWeight: 900 };
+const gradeColor = { S: "var(--monk-red)", A: "var(--monk-gold-deep)", B: "var(--monk-cold)", C: "var(--monk-sub)" } as const;
+const primary = { minHeight: `max(44px, ${u(52)})`, borderRadius: u(16), background: "var(--monk-red)", color: "var(--stage-text)", boxShadow: `0 ${u(4)} 0 var(--monk-red-deep)`, fontSize: u(17), fontWeight: 900 };
+const secondary = { minHeight: `max(44px, ${u(52)})`, borderRadius: u(16), background: "var(--monk-mist)", color: "var(--monk-ink)", fontSize: u(17), fontWeight: 900 };
 </script>
 
 <template>
-  <div data-ui data-testid="final-panel" :data-outcome="result.outcome" class="absolute inset-0 flex flex-col justify-end overflow-y-auto" :style="{ background: 'rgba(35,48,45,0.45)', padding: u(16) }">
-    <div class="flex flex-col" :style="{ borderRadius: u(24), background: '#f4f7f5', color: '#23302d', padding: `${u(20)} ${u(20)}`, gap: u(12), boxShadow: '0 18px 50px rgba(0,0,0,.3)' }">
+  <div data-ui data-testid="final-panel" :data-outcome="result.outcome" class="absolute inset-0 flex flex-col justify-end overflow-y-auto" :style="{ background: 'color-mix(in srgb, var(--monk-ink) 45%, transparent)', padding: u(16) }">
+    <div class="flex flex-col" :style="{ borderRadius: u(24), background: 'var(--monk-paper)', color: 'var(--monk-ink)', padding: `${u(20)} ${u(20)}`, gap: u(12), boxShadow: '0 18px 50px color-mix(in srgb, var(--palette-black) 30%, transparent)' }">
       <div class="flex items-center justify-between" :style="{ gap: u(8) }">
-        <span data-testid="final-mode" class="min-w-0 truncate" :style="{ padding: `${u(4)} ${u(12)}`, borderRadius: '999px', background: '#e4ece8', fontSize: u(13), fontWeight: 900 }">{{ modeLabel }}</span>
+        <span data-testid="final-mode" class="min-w-0 truncate" :style="{ padding: `${u(4)} ${u(12)}`, borderRadius: '999px', background: 'var(--monk-mist)', fontSize: u(13), fontWeight: 900 }">{{ modeLabel }}</span>
         <div class="flex shrink-0" :style="{ gap: u(6) }"><MonkSoundButtons :labels="base.stage" light /></div>
       </div>
 
@@ -90,14 +90,14 @@ const secondary = { minHeight: `max(44px, ${u(52)})`, borderRadius: u(16), backg
             data-testid="final-grade"
             class="flex shrink-0 items-center justify-center"
             :data-shown="gradeShown"
-            :style="{ width: u(84), height: u(84), borderRadius: u(22), background: gradeShown ? gradeColor[result.grade] : '#e4ece8', color: '#fff', fontSize: u(54), fontWeight: 900, lineHeight: 1, transition: 'background 0.2s' }"
+            :style="{ width: u(84), height: u(84), borderRadius: u(22), background: gradeShown ? gradeColor[result.grade] : 'var(--monk-mist)', color: 'var(--stage-text)', fontSize: u(54), fontWeight: 900, lineHeight: 1, transition: 'background 0.2s' }"
             >{{ gradeShown ? result.grade : "" }}</span
           >
           <div class="flex min-w-0 flex-col">
             <h2 :style="{ fontSize: u(22), fontWeight: 900, lineHeight: 1.25 }">{{ text.final.summit }}</h2>
-            <p :style="{ fontSize: u(14), color: '#5b6b67', fontWeight: 700 }">
+            <p :style="{ fontSize: u(14), color: 'var(--monk-sub)', fontWeight: 700 }">
               {{ text.final.score }}
-              <b class="tabular-nums" data-testid="final-score" :data-score="result.score" :style="{ fontSize: u(34), color: '#23302d', fontWeight: 900 }"><CountUp :value="result.score" :locale="locale" /></b>
+              <b class="tabular-nums" data-testid="final-score" :data-score="result.score" :style="{ fontSize: u(34), color: 'var(--monk-ink)', fontWeight: 900 }"><CountUp :value="result.score" :locale="locale" /></b>
             </p>
           </div>
         </div>
@@ -105,35 +105,36 @@ const secondary = { minHeight: `max(44px, ${u(52)})`, borderRadius: u(16), backg
       <template v-else>
         <div class="flex flex-col" :style="{ gap: u(2) }">
           <h2 data-testid="final-reason" :style="{ fontSize: u(26), fontWeight: 900 }">{{ result.outcome === "fall" ? text.final.reasonFall : text.final.reasonEmpty }}</h2>
-          <p data-testid="final-floor" :data-floor="result.floor" :style="{ fontSize: u(17), fontWeight: 700, color: '#33413e' }">{{ fmt(text.final.reached, { floor: result.floor }) }}</p>
+          <p data-testid="final-floor" :data-floor="result.floor" :style="{ fontSize: u(17), fontWeight: 700, color: 'var(--monk-ink-soft)' }">{{ fmt(text.final.reached, { floor: result.floor }) }}</p>
         </div>
       </template>
 
       <dl class="grid" :style="{ gridTemplateColumns: `repeat(${stats.length}, minmax(0, 1fr))`, gap: u(8) }">
-        <div v-for="item in stats" :key="item.key" class="flex min-w-0 flex-col" :style="{ background: '#e4ece8', borderRadius: u(12), padding: `${u(8)} ${u(10)}` }">
-          <dt :style="{ fontSize: u(12), color: '#5b6b67', fontWeight: 700 }">{{ item.label }}</dt>
+        <div v-for="item in stats" :key="item.key" class="flex min-w-0 flex-col" :style="{ background: 'var(--monk-mist)', borderRadius: u(12), padding: `${u(8)} ${u(10)}` }">
+          <dt :style="{ fontSize: u(12), color: 'var(--monk-sub)', fontWeight: 700 }">{{ item.label }}</dt>
           <dd :data-testid="`final-${item.key}`" class="whitespace-nowrap tabular-nums" :style="{ fontSize: u(item.value.length > 7 ? 16 : 19), fontWeight: 900 }">{{ item.value }}</dd>
-          <dd v-if="item.extra" data-testid="final-band" :style="{ fontSize: u(12), fontWeight: 700, color: '#a8372c' }">{{ item.extra }}</dd>
+          <dd v-if="item.extra" data-testid="final-band" :style="{ fontSize: u(12), fontWeight: 700, color: 'var(--monk-red)' }">{{ item.extra }}</dd>
         </div>
       </dl>
 
-      <p v-if="note" data-testid="record-note" :data-new-record="note.record" class="self-start" :style="{ padding: `${u(4)} ${u(12)}`, borderRadius: '999px', background: note.record ? '#e0a43a' : '#e4ece8', color: '#23302d', fontSize: u(13), fontWeight: 900 }">
+      <p v-if="note" data-testid="record-note" :data-new-record="note.record" class="self-start" :style="{ padding: `${u(4)} ${u(12)}`, borderRadius: '999px', background: note.record ? 'var(--monk-gold)' : 'var(--monk-mist)', color: 'var(--monk-ink)', fontSize: u(13), fontWeight: 900 }">
         {{ note.text }}
       </p>
 
-      <div v-if="askConsent" role="group" aria-labelledby="consent-title" data-testid="consent-prompt" class="flex flex-col" :style="{ borderRadius: u(14), border: `${u(2)} solid #e0a43a`, background: '#fbefc4', padding: `${u(10)} ${u(12)}`, gap: u(6) }">
-        <p id="consent-title" :style="{ fontSize: u(15), fontWeight: 900 }">{{ base.final.consentTitle }}</p>
-        <p :style="{ fontSize: u(13), lineHeight: 1.5 }">
-          {{ base.final.consentBody }}
-          <a href="/privacy" target="_blank" rel="noopener" class="font-bold underline underline-offset-2">{{ base.final.consentPrivacy }}</a>
-        </p>
-        <div class="flex" :style="{ gap: u(8) }">
-          <button type="button" data-testid="consent-yes" class="flex-1 cursor-pointer" :style="{ ...primary, minHeight: `max(44px, ${u(44)})`, fontSize: u(15) }" @click="joinLeaderboard">{{ base.final.consentYes }}</button>
-          <button type="button" data-testid="consent-no" class="flex-1 cursor-pointer" :style="{ ...secondary, minHeight: `max(44px, ${u(44)})`, fontSize: u(15) }" @click="declineLeaderboard">{{ base.final.consentNo }}</button>
-        </div>
-      </div>
+      <ConsentPrompt
+        v-if="askConsent"
+        :labels="base.final"
+        :box-style="{ borderRadius: u(14), border: `${u(2)} solid var(--monk-gold)`, background: 'var(--monk-cream)', padding: `${u(10)} ${u(12)}`, gap: u(6) }"
+        :body-style="{ fontSize: u(13) }"
+        :yes-style="{ ...primary, minHeight: `max(44px, ${u(44)})`, fontSize: u(15) }"
+        :no-style="{ ...secondary, minHeight: `max(44px, ${u(44)})`, fontSize: u(15) }"
+        :title-size="u(15)"
+        :gap="u(6)"
+        @yes="joinLeaderboard"
+        @no="declineLeaderboard"
+      />
 
-      <p v-if="outcome && !outcome.saved" data-testid="not-saved" :style="{ fontSize: u(12), color: '#5b6b67', lineHeight: 1.4 }">{{ text.final.notSaved }}</p>
+      <p v-if="outcome && !outcome.saved" data-testid="not-saved" :style="{ fontSize: u(12), color: 'var(--monk-sub)', lineHeight: 1.4 }">{{ text.final.notSaved }}</p>
 
       <div class="flex flex-col" :style="{ gap: u(10) }">
         <button v-if="canShare" type="button" data-testid="share-button" class="flex cursor-pointer items-center justify-center" :style="{ ...primary, gap: u(8) }" @click="$emit('share')">

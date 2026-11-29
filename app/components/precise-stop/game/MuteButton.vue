@@ -15,7 +15,7 @@ const muted = usePref(mutedPref);
     data-testid="mute-button"
     :aria-label="muted ? text.stage.unmute : text.stage.mute"
     :aria-pressed="muted"
-    class="flex shrink-0 cursor-pointer items-center justify-center text-white"
+    class="flex shrink-0 cursor-pointer items-center justify-center text-stage-text"
     :style="cornerButton"
     @click="setMuted(!muted)"
   >

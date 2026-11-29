@@ -28,15 +28,15 @@ const multiplier = computed(() => {
   <div class="absolute flex items-start justify-between" :style="{ left: u(14), right: u(14), top: u(12), gap: u(8) }">
     <div class="flex min-w-0 flex-col items-start" :style="{ gap: u(6) }">
       <div class="flex flex-wrap" :style="{ gap: u(6) }">
-        <span :style="pill('#1d3a8f')" data-testid="station-pill">
+        <span :style="pill('var(--stage-chip)')" data-testid="station-pill">
           {{ fmt(text.hud.station, { n: index + 1, total: STATIONS_PER_RUN }) }} · {{ name }}
         </span>
-        <span v-if="multiplier > 1" :style="pill('#ffc83d', '#14171f')" data-testid="combo-pill">
+        <span v-if="multiplier > 1" :style="pill('var(--stage-accent)', 'var(--on-stage-accent)')" data-testid="combo-pill">
           {{ fmt(text.hud.combo, { value: multiplier.toFixed(1) }) }}
         </span>
       </div>
       <div class="flex flex-wrap" :style="{ gap: u(6) }">
-        <span v-if="zoomed && phase === 'running'" :style="{ ...chip, background: '#14171f', color: '#ffc83d' }">
+        <span v-if="zoomed && phase === 'running'" :style="{ ...chip, background: 'var(--on-stage-accent)', color: 'var(--stage-accent)' }">
           {{ text.hud.zoomTag }}
         </span>
         <template v-else>
@@ -53,7 +53,7 @@ const multiplier = computed(() => {
         type="button"
         data-no-brake
         :aria-label="text.stage.pause"
-        class="flex shrink-0 cursor-pointer items-center justify-center text-white"
+        class="flex shrink-0 cursor-pointer items-center justify-center text-stage-text"
         :style="cornerButton"
         @click="$emit('pause')"
       >

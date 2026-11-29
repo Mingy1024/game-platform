@@ -29,7 +29,7 @@
 
 | 對象 | 規則 |
 | --- | --- |
-| Vue 元件 | PascalCase 檔名（`GameCard.vue`），用檔名直接使用、不加資料夾前綴；元件名稱可以是單字（已關閉 `vue/multi-word-component-names`） |
+| Vue 元件 | PascalCase 檔名（`GameCartridge.vue`），用檔名直接使用、不加資料夾前綴；元件名稱可以是單字（已關閉 `vue/multi-word-component-names`） |
 | composables | `app/composables/` 內 camelCase，`useXxx` 或功能名 |
 | `lib/` 檔案 | kebab-case（`guest-merge.ts`），純 TypeScript，不 import Vue／Nuxt／h3 |
 | API 檔名 | `<名稱>.<方法>.ts`（`nick.patch.ts`、`index.get.ts`），目錄對應路徑 |
@@ -38,6 +38,13 @@
 | 錯誤碼 | 小寫 snake_case 字串（`account_mismatch`） |
 | 文字 | 註解、commit、文件用繁體中文（台灣用語）；對外字串走 `lib/i18n/dictionaries/` |
 | 模組系統 | ESM（`"type": "module"`）；用 `@/` 指向專案根目錄，`~/` 指向 `app/` |
+
+## 顏色與共用元件
+
+- 不在元件裡寫色碼（`#…`、`rgb()`、Tailwind 內建色如 `text-white`）。需要新顏色時，先在 `app/assets/css/tokens.css` 加原色與語意變數，要當 class 用再到 `main.css` 的 `@theme inline` 對應一個 `--color-*`。
+- 遊戲畫面用 `--stage-*` 與各遊戲的 `--ps-*`、`--monk-*`、`--mine-*`、`--office-*`；網站頁面用語意色。
+- 成績圖（satori）改色時同步改 `lib/theme/palette.ts`，`npm test` 會檢查兩邊一致。
+- 重複出現的版面先找 `ARCHITECTURE.md`「樣式與共用元件」有沒有現成的；新增遊戲的介紹頁用 `GameIntroLayout`，排行用 `rank/`，分享用 `game/ShareSheet`。
 
 ## 目錄放哪裡
 

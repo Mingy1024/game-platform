@@ -21,7 +21,8 @@ export const TOP_PREVIEW = 10;
 export const TOP_CACHE_SECONDS = 60;
 
 /** 頭像字的底色：由玩家 ID 決定，回應只帶編號、不帶 ID（T5 不含個人資料） */
-export const AVATAR_COLORS = ["#cc4409", "#1d3a8f", "#16794f", "#a83606", "#4a5263", "#152b6b"] as const;
+/** 頭像底色（CSS 變數，色碼在 app/assets/css/tokens.css 的 --avatar-1～6） */
+export const AVATAR_COLORS = ["var(--avatar-1)", "var(--avatar-2)", "var(--avatar-3)", "var(--avatar-4)", "var(--avatar-5)", "var(--avatar-6)"] as const;
 
 export function avatarColor(playerId: string): number {
   let hash = 0;

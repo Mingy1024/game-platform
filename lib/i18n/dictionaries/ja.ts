@@ -1,13 +1,13 @@
 import type { Dictionary } from "./index";
 
 export const ja: Dictionary = {
-  brand: "ゲーム小駅",
+  brand: "ちいさなカセット",
   tagline: "ダウンロード不要・登録不要、開いてすぐ遊べる",
   description:
-    "ゲーム小駅は、ブラウザでそのまま遊べるオリジナルのミニゲームを集めたサイトです。スマホでもパソコンでも遊べて、ダウンロードも登録も要りません。",
+    "ちいさなカセットは、ブラウザでそのまま遊べるオリジナルのミニゲームを集めたサイトです。スマホでもパソコンでも遊べて、ダウンロードも登録も要りません。",
   nav: {
     label: "メインナビゲーション",
-    games: "すべてのゲーム",
+    games: "ゲーム",
     hot: "人気ランキング",
     me: "マイ記録",
     openMenu: "メニューを開く",
@@ -30,8 +30,7 @@ export const ja: Dictionary = {
   },
   actions: {
     play: "遊ぶ",
-    allGames: "すべてのゲームを見る",
-    backToGames: "ゲーム一覧に戻る",
+    gamesArea: "ホームのゲーム一覧へ",
     backHome: "ホームに戻る",
   },
   ads: {
@@ -44,12 +43,14 @@ export const ja: Dictionary = {
     home: "ホーム",
   },
   home: {
-    lead: "スマホでもパソコンでも遊べるミニゲーム。1 回 1～2 分。選んですぐ始められます。",
+    devices: "スマホでもパソコンでも遊べる",
     featured: "当駅のおすすめ",
-    previous: "前の駅",
-    next: "次の駅",
+    featuredArt: "オリジナルミニゲームのカセット",
     categoriesTitle: "カテゴリから探す",
-    latestTitle: "新着ゲーム",
+    all: "すべて",
+    allGamesTitle: "すべてのゲーム",
+    categoryGames: "{name}ゲーム",
+    noGames: "このカテゴリにはまだゲームがありません。",
     hotTitle: "人気ランキング",
     hotMore: "ランキングをすべて見る",
     hotCaption: "人気ゲームランキング",
@@ -325,6 +326,7 @@ export const ja: Dictionary = {
       freeNote: "誰がいちばんぴったり止められるか",
       stopped: "5 駅中 {count} 駅でぴったり",
       newRecord: "新記録",
+      points: "点",
     },
     shared: {
       banner: "友だちのスコアは {score} 点。次はあなたの番！",
@@ -913,6 +915,7 @@ export const ja: Dictionary = {
     card: {
       invite: "もっとそっと運べる？",
       newRecord: "新記録",
+      grade: "評価 {grade}",
       soup: "スープ",
       temp: "温度",
       time: "タイム",

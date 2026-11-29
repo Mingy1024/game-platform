@@ -1,6 +1,6 @@
-<!-- 全站內容寬度：最大 1200px，兩側至少 16px。 -->
+<!-- 全站內容寬度：最大 1216px，電腦兩側 32px、手機 16px。 -->
 <template>
-  <div class="mx-auto w-full max-w-[1200px] px-4 sm:px-6">
+  <div class="mx-auto w-full max-w-[1280px] px-4 md:px-8">
     <slot />
   </div>
 </template>

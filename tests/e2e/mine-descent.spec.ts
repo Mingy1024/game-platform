@@ -329,7 +329,7 @@ test.describe("操作與流程", () => {
 });
 
 test.describe("結算、紀錄與分享", () => {
-  test("J1 J3 J5 J6 結算顯示、紀錄存本機、分享面板與成績連結、成績圖 1080×1350", async ({ page, context }) => {
+  test("J1 J3 J5 J6 結算顯示、紀錄存本機、分享面板與成績連結、成績圖 1200×630", async ({ page, context }) => {
     const problems = watchConsole(page);
     await enter(page);
     await playToFinal(page);
@@ -343,7 +343,7 @@ test.describe("結算、紀錄與分享", () => {
     await expect(page.getByTestId("share-line")).toBeVisible();
     await expect(page.getByTestId("share-copy")).toBeVisible();
     const size = await page.getByTestId("share-card").evaluate((img: HTMLImageElement) => [img.naturalWidth, img.naturalHeight]);
-    expect(size).toEqual([1080, 1350]);
+    expect(size).toEqual([1200, 630]);
     await context.grantPermissions(["clipboard-read", "clipboard-write"]).catch(() => undefined);
     await page.getByTestId("share-copy").click();
     const link = await page.evaluate(() => navigator.clipboard.readText()).catch(() => "");

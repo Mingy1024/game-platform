@@ -15,7 +15,7 @@ const off = usePref(musicOffPref);
     data-testid="music-button"
     :aria-label="off ? text.stage.unmuteMusic : text.stage.muteMusic"
     :aria-pressed="off"
-    class="flex shrink-0 cursor-pointer items-center justify-center text-white"
+    class="flex shrink-0 cursor-pointer items-center justify-center text-stage-text"
     :style="cornerButton"
     @click="setMusicOff(!off)"
   >

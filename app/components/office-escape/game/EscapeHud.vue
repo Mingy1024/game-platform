@@ -41,8 +41,8 @@ const chip = {
   height: u(30),
   padding: `0 ${u(12)}`,
   borderRadius: u(15),
-  background: "rgba(20,24,32,0.78)",
-  color: "#ffffff",
+  background: "color-mix(in srgb, var(--stage-chip-base) 78%, transparent)",
+  color: "var(--stage-text)",
   fontSize: u(14),
   fontWeight: 700,
   whiteSpace: "nowrap" as const,
@@ -53,15 +53,15 @@ const iconButton = {
   minWidth: "44px",
   minHeight: "44px",
   borderRadius: u(14),
-  border: `${u(2)} solid #ffffff`,
-  background: "rgba(20,24,32,0.72)",
+  border: `${u(2)} solid var(--stage-text)`,
+  background: "color-mix(in srgb, var(--stage-chip-base) 72%, transparent)",
 };
-const tone = { good: "#4fd69c", bad: "#ff8a57", info: "#ffffff" } as const;
+const tone = { good: "var(--stage-on)", bad: "var(--stage-warn)", info: "var(--stage-text)" } as const;
 </script>
 
 <template>
   <div class="pointer-events-none absolute inset-0" data-testid="hud">
-    <div class="absolute inset-x-0 top-0" :style="{ height: u(150), background: 'linear-gradient(rgba(10,12,18,0.55), rgba(10,12,18,0))' }" />
+    <div class="absolute inset-x-0 top-0" :style="{ height: u(150), background: 'linear-gradient(color-mix(in srgb, var(--stage-vignette) 55%, transparent), color-mix(in srgb, var(--stage-vignette) 0%, transparent))' }" />
     <div class="absolute flex flex-col items-start" :style="{ left: u(12), top: u(14), gap: u(6) }">
       <span
         role="img"
@@ -74,7 +74,7 @@ const tone = { good: "#4fd69c", bad: "#ff8a57", info: "#ffffff" } as const;
           <span
             v-for="n in SEGMENT_COUNT"
             :key="n"
-            :style="{ width: u(6), height: u(6), borderRadius: u(3), background: n - 1 <= view.segment ? '#ffb020' : 'rgba(255,255,255,0.35)' }"
+            :style="{ width: u(6), height: u(6), borderRadius: u(3), background: n - 1 <= view.segment ? 'var(--office-amber)' : 'color-mix(in srgb, var(--stage-text) 35%, transparent)' }"
           />
         </span>
       </span>
@@ -82,20 +82,20 @@ const tone = { good: "#4fd69c", bad: "#ff8a57", info: "#ffffff" } as const;
     </div>
 
     <div class="absolute flex flex-col items-stretch" :style="{ left: '50%', top: u(12), transform: 'translateX(-50%)', width: u(168), gap: u(6) }">
-      <div :style="{ background: '#ffffff', borderRadius: u(16), padding: u(4), boxShadow: `0 ${u(4)} 0 rgba(0,0,0,0.25)` }">
+      <div :style="{ background: 'var(--stage-text)', borderRadius: u(16), padding: u(4), boxShadow: `0 ${u(4)} 0 color-mix(in srgb, var(--palette-black) 25%, transparent)` }">
         <div
-          :style="{ border: `${u(2)} solid #1c1712`, borderRadius: u(12), padding: `${u(2)} ${u(6)} ${u(4)}`, textAlign: 'center' }"
-          :class="view.stun && view.stun !== 'gaze' ? 'text-express' : 'text-ink'"
+          :style="{ border: `${u(2)} solid var(--office-ink)`, borderRadius: u(12), padding: `${u(2)} ${u(6)} ${u(4)}`, textAlign: 'center' }"
+          :class="view.stun && view.stun !== 'gaze' ? 'text-[var(--office-alert)]' : 'text-[var(--office-ink)]'"
         >
           <div class="tabular-nums" :aria-label="text.hud.clock" :style="{ fontSize: u(28), fontWeight: 900, lineHeight: 1.1, whiteSpace: 'nowrap' }" data-testid="hud-clock">
             {{ view.clock }}
           </div>
         </div>
       </div>
-      <div class="flex items-center text-white" :style="{ gap: u(6), fontSize: u(12), fontWeight: 700 }">
+      <div class="flex items-center text-stage-text" :style="{ gap: u(6), fontSize: u(12), fontWeight: 700 }">
         <span class="whitespace-nowrap">{{ text.hud.call }}</span>
-        <div :style="{ flex: 1, height: u(10), borderRadius: u(5), background: 'rgba(255,255,255,0.35)', overflow: 'hidden' }">
-          <div :style="{ width: `${view.ratio * 100}%`, height: '100%', background: view.urgent ? '#ff5a3d' : '#ffb020' }" />
+        <div :style="{ flex: 1, height: u(10), borderRadius: u(5), background: 'color-mix(in srgb, var(--stage-text) 35%, transparent)', overflow: 'hidden' }">
+          <div :style="{ width: `${view.ratio * 100}%`, height: '100%', background: view.urgent ? 'var(--office-alert)' : 'var(--office-amber)' }" />
         </div>
         <span class="tabular-nums" data-testid="hud-call">{{ view.left }}</span>
       </div>
@@ -106,7 +106,7 @@ const tone = { good: "#4fd69c", bad: "#ff8a57", info: "#ffffff" } as const;
         type="button"
         data-no-brake
         data-testid="pause-button"
-        class="flex cursor-pointer items-center justify-center text-white"
+        class="flex cursor-pointer items-center justify-center text-stage-text"
         :style="iconButton"
         :aria-label="props.labels.pause"
         @click="$emit('pause')"
@@ -117,7 +117,7 @@ const tone = { good: "#4fd69c", bad: "#ff8a57", info: "#ffffff" } as const;
     </div>
 
     <div class="absolute flex flex-wrap items-end" :style="{ left: u(12), bottom: u(16), right: u(12), gap: u(6) }">
-      <span v-if="view.streak" :style="{ ...chip, background: 'rgba(255,255,255,0.92)', color: '#1c1712' }" data-testid="hud-streak">
+      <span v-if="view.streak" :style="{ ...chip, background: 'color-mix(in srgb, var(--stage-text) 92%, transparent)', color: 'var(--office-ink)' }" data-testid="hud-streak">
         {{ fmt(text.hud.streak, { value: view.streak.toFixed(1) }) }}
       </span>
       <span v-if="view.coffee" :style="chip" data-testid="hud-coffee">{{ text.hud.coffee }}</span>
@@ -131,7 +131,7 @@ const tone = { good: "#4fd69c", bad: "#ff8a57", info: "#ffffff" } as const;
       data-testid="hud-warning"
       aria-hidden="true"
       class="absolute flex items-center justify-center"
-      :style="{ left: `calc(${50 + lane * 22}% - ${u(18)})`, top: u(168), width: u(36), height: u(36), borderRadius: u(10), background: '#ffb020', border: `${u(2)} solid #1c1712`, fontWeight: 900, fontSize: u(20), color: '#1c1712' }"
+      :style="{ left: `calc(${50 + lane * 22}% - ${u(18)})`, top: u(168), width: u(36), height: u(36), borderRadius: u(10), background: 'var(--office-amber)', border: `${u(2)} solid var(--office-ink)`, fontWeight: 900, fontSize: u(20), color: 'var(--office-ink)' }"
       >!</span
     >
     <div class="absolute inset-x-0 flex flex-col items-center" :style="{ top: u(190), gap: u(6) }" aria-live="polite">
@@ -143,7 +143,7 @@ const tone = { good: "#4fd69c", bad: "#ff8a57", info: "#ffffff" } as const;
         :style="{
           fontSize: u(26),
           color: tone[popup.tone],
-          WebkitTextStroke: `${u(5)} #1c1712`,
+          WebkitTextStroke: `${u(5)} var(--office-ink)`,
           paintOrder: 'stroke fill',
           whiteSpace: 'nowrap',
         }"

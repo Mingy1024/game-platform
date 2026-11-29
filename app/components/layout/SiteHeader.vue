@@ -6,21 +6,17 @@ const dict = useDictionary();
 </script>
 
 <template>
-  <header class="sticky top-0 z-40 bg-card">
-    <Container class="relative flex h-16 items-center justify-between gap-2">
+  <header class="sticky top-0 z-40 border-b border-line bg-header">
+    <div class="relative mx-auto flex h-[66px] max-w-[1280px] items-center gap-2 px-3.5 md:h-[76px] md:gap-5 md:px-8">
       <NuxtLink
         :to="localePath(locale, '/')"
-        class="flex min-h-11 min-w-0 items-center gap-2.5 text-lg font-extrabold tracking-wide text-sign sm:text-xl"
+        class="flex min-h-11 min-w-0 items-center gap-[7px] whitespace-nowrap text-xl font-black tracking-[.01em] text-ink md:gap-[9px] md:text-[23px]"
       >
-        <svg aria-hidden="true" width="32" height="32" viewBox="0 0 32 32" class="shrink-0">
-          <rect width="32" height="32" rx="9" fill="var(--sign)" />
-          <path d="M5 16h22" stroke="#fff" stroke-width="3" stroke-linecap="round" />
-          <circle cx="16" cy="16" r="6" fill="var(--edge)" stroke="#fff" stroke-width="3" />
-        </svg>
+        <BrandMark :size="30" class="md:hidden" />
+        <BrandMark class="hidden md:grid" />
         <span class="truncate">{{ dict.brand }}</span>
       </NuxtLink>
       <HeaderNav />
-    </Container>
-    <div class="platform-edge" aria-hidden="true" />
+    </div>
   </header>
 </template>

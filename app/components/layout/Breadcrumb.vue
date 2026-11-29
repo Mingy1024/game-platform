@@ -10,17 +10,17 @@ const { items, label = "麵包屑" } = defineProps<{ items: Crumb[]; label?: str
 </script>
 
 <template>
-  <nav :aria-label="label" class="text-sm text-muted">
-    <ol class="flex flex-wrap items-center gap-x-1">
-      <li v-for="(item, index) in items" :key="item.label" class="flex items-center gap-x-1">
+  <nav :aria-label="label">
+    <ol class="mb-3.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-caption text-dim">
+      <li v-for="(item, index) in items" :key="item.label" class="flex items-center gap-x-2">
         <NuxtLink
           v-if="item.href && index !== items.length - 1"
           :to="item.href"
-          class="relative flex min-h-11 items-center font-semibold text-sign underline-offset-4 before:absolute before:top-1/2 before:left-1/2 before:size-11 before:-translate-x-1/2 before:-translate-y-1/2 hover:underline"
+          class="relative inline-flex min-h-8 items-center text-dim underline underline-offset-[3px] before:absolute before:top-1/2 before:left-1/2 before:size-11 before:-translate-x-1/2 before:-translate-y-1/2 hover:text-hl"
         >
           {{ item.label }}
         </NuxtLink>
-        <span v-else :aria-current="index === items.length - 1 ? 'page' : undefined">{{ item.label }}</span>
+        <span v-else :aria-current="index === items.length - 1 ? 'page' : undefined" class="font-bold text-ink">{{ item.label }}</span>
         <span v-if="index !== items.length - 1" aria-hidden="true">/</span>
       </li>
     </ol>

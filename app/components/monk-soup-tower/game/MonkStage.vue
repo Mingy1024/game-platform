@@ -499,14 +499,14 @@ const keyHints = computed(() => [
           "
         />
 
-        <div v-if="status === 'loading'" data-ui class="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[#cfe2dd] text-[#23302d]" role="status">
-          <span class="ps-spinner size-10 rounded-full border-4 border-[#23302d]/20 border-t-[#a8372c]" />
+        <div v-if="status === 'loading'" data-ui class="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[var(--monk-sky)] text-[var(--monk-ink)]" role="status">
+          <span class="ps-spinner size-10 rounded-full border-4 border-[var(--monk-ink)]/20 border-t-[var(--monk-red)]" />
           <p class="font-bold">{{ text.stage.loading }}</p>
         </div>
-        <div v-if="status === 'error'" data-ui class="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[#23302d] p-6 text-center text-white" role="alert" data-testid="game-error">
+        <div v-if="status === 'error'" data-ui class="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[var(--monk-ink)] p-6 text-center text-stage-text" role="alert" data-testid="game-error">
           <p class="text-xl font-extrabold">{{ base.stage.errorTitle }}</p>
-          <p class="text-[#c9cfd8]">{{ base.stage.errorBody }}</p>
-          <button type="button" class="press mt-2 min-h-12 cursor-pointer rounded-full bg-[#a8372c] px-8 text-lg font-bold text-white" @click="attempt++">
+          <p class="text-[var(--stage-sub)]">{{ base.stage.errorBody }}</p>
+          <button type="button" class="press mt-2 min-h-12 cursor-pointer rounded-full bg-[var(--monk-red)] px-8 text-lg font-bold text-stage-text" @click="attempt++">
             {{ base.stage.retry }}
           </button>
           <button type="button" class="min-h-11 cursor-pointer px-4 font-bold underline" @click="exit">{{ base.stage.back }}</button>

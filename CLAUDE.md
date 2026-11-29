@@ -2,7 +2,7 @@
 
 ## 專案概述
 
-遊戲小站（game-platform）— 免下載、免登入的原創網頁小遊戲站，目前上線「精準停車」，支援七種語言。
+小小卡匣（game-platform）— 免下載、免登入的原創網頁小遊戲站，目前上線四款遊戲，支援七種語言。
 Nuxt 4（Vue 3、TypeScript）+ Tailwind 4 + Phaser 4，部署在 Cloudflare Workers（Nitro `cloudflare_module`），資料庫 Cloudflare D1 + Prisma 7。
 
 > 根目錄的 `AGENTS.md` 是給其他 AI 工具（例如 Codex）看的精簡版，內容與本檔一致；本專案已經移植到 Nuxt，不是 Next.js。
@@ -48,6 +48,7 @@ Nuxt 4（Vue 3、TypeScript）+ Tailwind 4 + Phaser 4，部署在 Cloudflare Wor
 - 不讀取、不輸出、不編輯 `.env`、`.dev.vars` 的內容（含 Google OAuth 密鑰）；變數名稱看 `.env.example`。
 - 不部署、不對正式 D1 執行 migration，除非使用者明確要求。
 - 對外 API 與紀錄只用 `players.id`（隨機 21 字元），不存 Google 名字、信箱、大頭貼；DB 初期只存基本功能需要的資料，各遊戲不做稱號。
+- 顏色只寫在 `app/assets/css/tokens.css`（元件用語意 class 或 `var(--…)`），能共用的版面用現成元件（見 docs/ARCHITECTURE.md「樣式與共用元件」）。
 - 純邏輯放 `lib/`（與框架無關、可單元測試），不要把遊戲規則寫在 `.vue` 或 `server/` 裡。
 - 新增使用者可見文字時，七種語言字典（`lib/i18n/dictionaries/`）要同步補，`lib/i18n/__tests__/dictionaries.test.ts` 會檢查。
 - 視覺設計類工作先套 `frontend-design` 與 `ui-ux-pro-max` skill；做新遊戲走 `new-mini-game` skill。

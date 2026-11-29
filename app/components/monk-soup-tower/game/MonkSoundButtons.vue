@@ -12,8 +12,8 @@ const style = computed(() => ({
   minWidth: "44px",
   minHeight: "44px",
   borderRadius: u(12),
-  background: props.light ? "#e4ece8" : "rgba(35,48,45,0.72)",
-  color: props.light ? "#23302d" : "#fff",
+  background: props.light ? "var(--monk-mist)" : "color-mix(in srgb, var(--monk-ink) 72%, transparent)",
+  color: props.light ? "var(--monk-ink)" : "var(--stage-text)",
 }));
 </script>
 

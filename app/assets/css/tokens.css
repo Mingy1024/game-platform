@@ -1,0 +1,306 @@
+/*
+ * 小小卡匣設計 token：全站用到的顏色都集中在這個檔案。
+ *
+ * 分兩層：
+ * 1. 原色（--palette-*）：實際的色碼，只在這個檔案裡被引用。
+ * 2. 語意色：元件只用這一層（Tailwind 的 bg-ground、text-dim… 或 var(--…)）。
+ *
+ * 要換整站色系：改「原色」那一段即可；要調某個用途的顏色（例如只換主要按鈕），改對應的語意色。
+ * 半透明色用 color-mix() 從語意色調出來，換色時會跟著變。
+ */
+:root {
+  /* ===== 1. 原色 ===== */
+
+  /* 暖白（底色系） */
+  --palette-cream-50: #fffdfc;
+  --palette-cream-100: #fff7f0;
+  --palette-cream-150: #fbf1e8;
+  --palette-cream-200: #f7ece3;
+  --palette-cream-250: #f5e8dd;
+  --palette-cream-300: #f2e4d9;
+  --palette-cream-350: #efe0d4;
+  --palette-cream-400: #e9d8cb;
+  --palette-cream-500: #f6dfce;
+
+  /* 可可（文字、線條系） */
+  --palette-cocoa-900: #2b160f;
+  --palette-cocoa-800: #4c2c24;
+  --palette-cocoa-600: #765345;
+  --palette-cocoa-450: #9c8273;
+  --palette-cocoa-350: #b9a190;
+  --palette-cocoa-300: #cfad96;
+
+  /* 朱紅（行動、強調系） */
+  --palette-vermilion-500: #a93b25;
+  --palette-vermilion-600: #9f361f;
+  --palette-vermilion-700: #8a2617;
+  --palette-vermilion-100: #f9e2da;
+  --palette-vermilion-50: #fff1ec;
+
+  /* 卡匣外殼（木紋褐） */
+  --palette-shell-100: #f5dbc0;
+  --palette-shell-200: #e7c4a5;
+  --palette-shell-400: #ce9d78;
+  --palette-shell-500: #af815b;
+  --palette-shell-700: #6b351c;
+
+  /* 卡匣金屬接點與標籤框（深藍黑＋金） */
+  --palette-chip-950: #040c1c;
+  --palette-chip-900: #0b152b;
+  --palette-chip-850: #101c32;
+  --palette-chip-700: #28344b;
+  --palette-chip-400: #6885a2;
+  --palette-gold-500: #c9a654;
+
+  /* 森林綠（成功） */
+  --palette-forest-600: #2e6a3e;
+  --palette-forest-100: #e4f0e2;
+
+  /* 獎牌 */
+  --palette-medal-gold: #f2c14e;
+  --palette-medal-gold-edge: #b8860b;
+  --palette-medal-silver: #dccfc4;
+  --palette-medal-silver-edge: #a3968a;
+  --palette-medal-bronze: #e8a06b;
+  --palette-medal-bronze-edge: #a9562a;
+
+  /* 純色 */
+  --palette-white: #fff;
+  --palette-black: #000;
+
+  /* ===== 2. 網站語意色 ===== */
+
+  --ground: var(--palette-cream-100); /* 頁面底色 */
+  --panel: var(--palette-cream-300); /* 次要面板、chip、數據格 */
+  --header: var(--palette-cream-50); /* 頁首底色 */
+  --hero: var(--palette-cream-500); /* 主推區、我的名次列、朋友成績橫幅 */
+  --card: var(--palette-cream-50); /* 卡片 */
+  --ink: var(--palette-cocoa-800); /* 主要文字 */
+  --dim: var(--palette-cocoa-600); /* 次要文字（白底 6.4:1） */
+  --faint: var(--palette-cocoa-450); /* 停用文字、placeholder */
+  --line: var(--palette-cocoa-300); /* 邊框、分隔線 */
+  --line-soft: var(--palette-cream-400); /* 表格列分隔 */
+  --action: var(--palette-vermilion-500); /* 主要行動（白字 6.1:1） */
+  --action-deep: var(--palette-vermilion-700); /* 主要行動按下、立體按鈕底邊 */
+  --on-action: var(--palette-white); /* 主要行動上的文字 */
+  --hl: var(--palette-vermilion-600); /* 強調：連結、目前頁、焦點外框、次要按鈕 */
+  --accent: var(--palette-medal-gold); /* 新紀錄、成績亮點 */
+  --on-accent: var(--palette-cocoa-800);
+
+  /* ===== 3. 卡匣 ===== */
+
+  --case: var(--palette-shell-200); /* 外殼 */
+  --case-edge: var(--palette-shell-100); /* 外殼亮邊 */
+  --case-bottom: var(--palette-shell-500); /* 外殼底緣 */
+  --case-shine: color-mix(in srgb, var(--palette-white) 19%, transparent); /* 外殼斜向反光 */
+  --case-highlight: color-mix(in srgb, var(--palette-white) 10%, transparent); /* 內側亮線 */
+  --case-shade: color-mix(in srgb, var(--palette-black) 27%, transparent); /* 內側暗線 */
+  --case-label-frame: var(--palette-chip-950); /* 標籤框線 */
+  --case-grip: var(--palette-chip-900); /* 上緣止滑紋 */
+  --case-grip-gap: color-mix(in srgb, var(--palette-chip-400) 20%, transparent);
+  --case-pin: var(--palette-gold-500); /* 金屬接點 */
+  --case-pin-gap: var(--palette-chip-700);
+  --case-pin-frame: var(--palette-chip-850);
+  --shelf: var(--palette-shell-400); /* 主推區書架 */
+  --shelf-cast: color-mix(in srgb, var(--palette-shell-700) 19%, transparent); /* 書架與卡匣投影 */
+
+  /* ===== 4. 狀態 ===== */
+
+  --ok: var(--palette-forest-600);
+  --ok-tint: var(--palette-forest-100);
+  --err-tint: var(--palette-vermilion-100);
+  --info-tint: var(--palette-cream-250);
+  --invalid-tint: var(--palette-vermilion-50); /* 輸入框錯誤底色 */
+  --danger: var(--palette-vermilion-700);
+  --switch-off: var(--palette-cocoa-350);
+  --skeleton-a: var(--palette-cream-350);
+  --skeleton-b: var(--palette-cream-200);
+  --ad-tint: var(--palette-cream-150);
+  --ad-stripe-a: color-mix(in srgb, var(--palette-cream-350) 80%, var(--palette-cream-300));
+  --ad-stripe-b: color-mix(in srgb, var(--palette-cream-200) 70%, var(--palette-cream-100));
+
+  /* ===== 5. 名次獎牌 ===== */
+
+  --medal-1: var(--palette-medal-gold);
+  --medal-1-edge: var(--palette-medal-gold-edge);
+  --medal-2: var(--palette-medal-silver);
+  --medal-2-edge: var(--palette-medal-silver-edge);
+  --medal-3: var(--palette-medal-bronze);
+  --medal-3-edge: var(--palette-medal-bronze-edge);
+  --on-medal: var(--palette-cocoa-800);
+
+  /* 排行榜頭像底色（白字對比都在 4.5:1 以上） */
+  --avatar-1: var(--palette-vermilion-500);
+  --avatar-2: var(--palette-forest-600);
+  --avatar-3: #3d6fa8;
+  --avatar-4: #8a5a12;
+  --avatar-5: #6b4e9b;
+  --avatar-6: #1f7a7a;
+
+  /* ===== 6. 遮罩、陰影、標註 ===== */
+
+  --scrim: color-mix(in srgb, var(--palette-cocoa-900) 70%, transparent); /* 對話框遮罩 */
+  --scrim-soft: color-mix(in srgb, var(--palette-cocoa-900) 60%, transparent); /* 語言面板遮罩 */
+  --shadow: color-mix(in srgb, var(--palette-cocoa-800) 20%, transparent); /* 下拉選單 */
+  --shadow-soft: color-mix(in srgb, var(--palette-cocoa-800) 12%, transparent); /* 手機固定列 */
+  --shadow-strong: color-mix(in srgb, var(--palette-black) 27%, transparent); /* 對話框、分享面板 */
+  --glass: color-mix(in srgb, var(--palette-cream-50) 90%, transparent); /* 圖上的 chip */
+  --glass-strong: color-mix(in srgb, var(--palette-cream-50) 95%, transparent); /* 手機固定出發列 */
+  --tooltip: var(--palette-cocoa-800);
+  --on-tooltip: var(--palette-cream-100);
+
+  /* ===== 7. 遊戲畫面共用（深色舞台） ===== */
+
+  --palette-night-950: #05070c;
+  --palette-night-900: #0f1218;
+  --palette-night-850: #12151c;
+  --palette-night-800: #161b26;
+  --palette-night-750: #1b2030;
+  --palette-night-700: #1d2331;
+  --palette-night-650: #2a3142;
+  --palette-night-600: #11151e;
+  --palette-night-500: #141820;
+  --palette-slate-400: #5b6375;
+  --palette-slate-300: #aab3c5;
+  --palette-slate-200: #c9d0de;
+  --palette-slate-100: #dfe4ee;
+  --palette-signal-yellow: #ffc83d;
+  --palette-signal-yellow-ink: #2b1d00;
+  --palette-signal-green: #4fd69c;
+
+  --stage: var(--palette-night-850); /* 遊戲頁底色 */
+  --stage-frame: var(--palette-night-900); /* 遊戲框底色 */
+  --stage-bar: var(--palette-night-750); /* 遊戲頁頂列、電腦側欄 */
+  --stage-panel: color-mix(in srgb, var(--palette-night-800) 95%, transparent); /* 結算、底部面板 */
+  --stage-dialog: var(--palette-night-700); /* 暫停對話框 */
+  --stage-chip: color-mix(in srgb, var(--palette-night-500) 78%, transparent); /* HUD 小膠囊 */
+  --stage-btn: color-mix(in srgb, var(--palette-night-500) 60%, transparent); /* HUD 圓角按鈕 */
+  --stage-dim: color-mix(in srgb, var(--palette-night-950) 72%, transparent); /* 暫停時蓋住畫面 */
+  --stage-fill: color-mix(in srgb, var(--palette-white) 10%, transparent); /* 深色上的次要按鈕、列 */
+  --stage-fill-soft: color-mix(in srgb, var(--palette-white) 6%, transparent);
+  --stage-border: color-mix(in srgb, var(--palette-white) 15%, transparent);
+  --stage-alt: var(--palette-night-650); /* 深色上的第二按鈕 */
+  --stage-alt-deep: var(--palette-night-600);
+  --stage-text: var(--palette-white);
+  --stage-sub: var(--palette-slate-200); /* 深色上的次要字 */
+  --stage-label: var(--palette-slate-300); /* 深色上的小標 */
+  --stage-off: var(--palette-slate-400); /* 開關關閉 */
+  --stage-on: var(--palette-signal-green); /* 開關開啟、正常燈號 */
+  --stage-focus: var(--palette-signal-yellow); /* 焦點外框、載入轉圈 */
+  --stage-record: var(--palette-signal-yellow); /* 新紀錄徽章 */
+  --on-stage-record: var(--palette-signal-yellow-ink);
+  --stage-primary: var(--action); /* 遊戲內主要按鈕 */
+  --stage-primary-deep: color-mix(in srgb, var(--action) 65%, var(--palette-black)); /* 立體按鈕底邊 */
+  --stage-primary-press: color-mix(in srgb, var(--action) 50%, var(--palette-black)); /* 按住時的內陰影 */
+  --stage-accent: var(--palette-signal-yellow); /* 深色上的亮點：距離、連擊、進度 */
+  --stage-accent-deep: #b8860b; /* 黃色立體按鈕底邊 */
+  --stage-accent-tint: #fff9e6; /* 黃色淡底（淺色卡片上） */
+  --on-stage-accent: #14171f; /* 黃底上的字 */
+  --stage-top: #0b0e14; /* 遊戲頁最上方標題列 */
+  --stage-top-line: #222838;
+  --stage-track: #2a3040; /* 進度條軌道、分隔線 */
+  --stage-track-fill: #6b7a99;
+  --stage-warn: #ff8a57; /* 超時、扣分 */
+  --stage-card: var(--palette-white); /* 深色舞台上的白卡（站名牌、上榜詢問） */
+  --stage-card-sub: #4a5263; /* 白卡上的次要字 */
+  --stage-card-line: #d5dbe3;
+  --stage-shade: #10131a; /* 深色陰影、遮罩的基色（半透明用 color-mix 調） */
+
+  /* ===== 8. 精準停車（遊戲畫面保留原本的車站配色） ===== */
+
+  --ps-navy: #1d3a8f; /* 站牌藍 */
+  --ps-navy-deep: #152b6b;
+  --ps-orange: #cc4409; /* 快車橘 */
+  --ps-orange-deep: #a83606;
+  --ps-route-line: #3a4f8f; /* 遊戲中路線條 */
+  --ps-sun: var(--palette-signal-yellow);
+  --ps-rain: #8fb0ff;
+  --ps-slope: #ff9a6b; /* 坡度提示 */
+  --ps-tint-rain: #2a3a5c; /* 站點介紹各列的圖示底色 */
+  --ps-tint-sun: #3a3420;
+  --ps-tint-flat: #26303f;
+  --ps-tint-slope: #4a2a1c;
+  /* 判定顏色：from／to 是名牌漸層，text 是深色底上的字 */
+  --ps-perfect-from: #1f9a66;
+  --ps-perfect-to: #16794f;
+  --ps-perfect-text: var(--palette-signal-green);
+  --ps-great-from: #2f55c4;
+  --ps-great-to: var(--ps-navy);
+  --ps-great-text: var(--ps-rain);
+  --ps-good-from: #5b6478;
+  --ps-good-to: #3a4152;
+  --ps-good-text: var(--palette-white);
+  --ps-fair-text: var(--palette-slate-200);
+  --ps-miss-from: #e0560f;
+  --ps-miss-to: var(--ps-orange-deep);
+  --ps-miss-text: var(--stage-warn);
+
+  /* ===== 9. 和尚端湯上塔（山霧綠＋朱紅木牌） ===== */
+
+  --monk-ink: #23302d; /* 深綠字、半透明膠囊底 */
+  --monk-ink-soft: #33413e;
+  --monk-sub: #5b6b67;
+  --monk-red: #a8372c; /* 主要按鈕、木牌 */
+  --monk-red-deep: #6f211a;
+  --monk-red-press: #7e2620;
+  --monk-gold: #e0a43a; /* 樓梯口金圈、層數 */
+  --monk-gold-deep: #c7802a;
+  --monk-cream: #fbefc4;
+  --monk-mist: #e4ece8; /* 結算數據格 */
+  --monk-mist-text: #c9d6d1; /* 深綠底上的次要字 */
+  --monk-paper: #f4f7f5; /* 提示氣泡 */
+  --monk-paper-warm: #f4f2ea; /* 結算面板 */
+  --monk-sky: #cfe2dd; /* 遊戲框底色 */
+  --monk-sky-light: #dbe9e4;
+  --monk-sky-deep: #a9c2b6;
+  --monk-hill-1: #7d978c; /* 電腦兩側的遠山 */
+  --monk-hill-2: #6f8a7f;
+  --monk-hill-3: #4f7357;
+  --monk-shadow: #1f2826;
+  --monk-cold: #3d6fa8; /* 湯涼掉 */
+  --monk-cold-deep: #345c8c;
+  --monk-cold-tint: #dbe9ff;
+  --monk-spill: #ffb3a8; /* 灑湯飄字 */
+
+  /* ===== 10. 礦坑大逃亡（漫畫粗框＋礦坑褐） ===== */
+
+  --mine-ink: #1a120c; /* 粗外框、字 */
+  --mine-cream: #fff3d0;
+  --mine-gold: #ffd23f;
+  --mine-sand: #e8d4a0;
+  --mine-plank: #b9803f;
+  --mine-red: #e8452c; /* 體力、危險 */
+  --mine-red-light: #ff6b4a;
+  --mine-stone: #4a4040;
+  --mine-dark: #2a1710;
+  --mine-dark-soft: #3a2618;
+  --mine-rust: #6b2f1a;
+  --mine-night: #1c1410; /* 成績圖底色 */
+
+  /* ===== 11. 下班逃離辦公室（辦公室暖灰＋警示橘） ===== */
+
+  --office-ink: #1c1712;
+  --office-sub: #5a4f45;
+  --office-paper: #ece5dc;
+  --office-amber: #ffb020; /* 主管點名倒數 */
+  --office-orange: #e8762d;
+  --office-alert: #ff5a3d;
+  --office-blue: var(--ps-navy);
+
+  /* ===== 12. 遊戲共用的其他半透明基色 ===== */
+
+  --stage-chip-base: #141820;
+  --stage-vignette: #0a0c12;
+  --ps-rain-streak: #d6e2f5;
+  --ps-rain-shade: #22304a;
+
+  /* ===== 13. 第三方品牌色（依各家規範，不隨站色更換） ===== */
+
+  --brand-google-blue: #4285f4;
+  --brand-google-red: #ea4335;
+  --brand-google-yellow: #fbbc05;
+  --brand-google-green: #34a853;
+  --brand-line: #06c755;
+  --brand-facebook: #1877f2;
+  --brand-x: #14171a;
+}

@@ -1,73 +1,76 @@
 <script setup lang="ts">
 import { getActiveCategories, getFeaturedGame, getPublishedGames } from "@/lib/catalog/catalog";
-import { withoutStats } from "@/lib/catalog/hot";
 import { localizeCategory, localizeGame } from "@/lib/catalog/localize";
 import { getDictionary } from "@/lib/i18n/dictionaries";
-import type { Locale } from "@/lib/i18n/locales";
+import { fmt } from "@/lib/i18n/format";
+import { localePath, type Locale } from "@/lib/i18n/locales";
 
-/** 首頁。繁體中文和其他語言共用，只差在文字。 */
+/**
+ * 首頁：標語 → 主推卡匣 → 分類圖示列 → 全部遊戲（頁首「遊戲」連到這裡）→ 熱門榜摘要。
+ * 繁體中文和其他語言共用，只差在文字。分類在頁內篩選，不換頁。
+ */
 const { locale } = defineProps<{ locale: Locale }>();
-
-const moreLink = "flex min-h-11 items-center font-bold text-sign underline-offset-4 hover:underline";
 
 const dict = computed(() => getDictionary(locale));
 const games = computed(() => getPublishedGames().map((game) => localizeGame(game, dict.value)));
 const featuredSlug = getFeaturedGame()?.slug;
 const featured = computed(() => games.value.find((game) => game.slug === featuredSlug));
-const others = computed(() => games.value.filter((game) => game.slug !== featuredSlug));
-// 站名牌兩側：上一站、下一站各放一款其他遊戲
-const previous = computed(() => others.value.at(-1));
-const next = computed(() => (others.value.length > 1 ? others.value[0] : undefined));
+const companion = computed(() => games.value.find((game) => game.slug !== featuredSlug));
 const categories = computed(() => getActiveCategories().map((category) => localizeCategory(category, dict.value)));
-const categoryLabels = computed(() => Object.fromEntries(categories.value.map((item) => [item.slug, item.name])));
-// 依標點分段，窄螢幕換行時不會把詞切開
-const taglineParts = computed(() => dict.value.tagline.split(/(?<=[，、,:：])/));
+
+const filter = ref("all");
+const filterOptions = computed(() => [{ slug: "all", name: dict.value.home.all }, ...categories.value]);
+const shown = computed(() =>
+  filter.value === "all" ? games.value : games.value.filter((game) => game.categories.includes(filter.value)),
+);
+const listTitle = computed(() => {
+  const category = categories.value.find((item) => item.slug === filter.value);
+  return category ? fmt(dict.value.home.categoryGames, { name: category.name }) : dict.value.home.allGamesTitle;
+});
 </script>
 
 <template>
-  <Container class="py-8 sm:py-12">
-    <h1 class="text-2xl font-extrabold text-sign sm:text-3xl">
-      <span v-for="part in taglineParts" :key="part" class="inline-block whitespace-pre-wrap">{{ part }}</span>
-    </h1>
-    <p class="mt-2 max-w-xl text-lg text-muted">{{ dict.home.lead }}</p>
-
-    <div v-if="featured" class="mt-8">
-      <StationSign :game="featured" :previous="previous" :next="next" :locale="locale" :dict="dict" />
+  <Container class="pb-7 pt-[18px] md:pb-10 md:pt-[26px]">
+    <div class="mb-[18px] block items-center justify-between gap-3 md:flex">
+      <h1 class="text-xl font-extrabold leading-normal tracking-[-.5px] md:text-2xl">{{ dict.tagline }}</h1>
+      <p class="mt-1 text-caption text-dim md:mt-0">{{ dict.home.devices }}</p>
     </div>
 
-    <section aria-labelledby="categories-title" class="mt-14">
-      <SectionHeading id="categories-title" :title="dict.home.categoriesTitle" />
-      <CategoryNav :categories="categories" />
+    <FeaturedGame
+      v-if="featured"
+      :game="featured"
+      :companion="companion"
+      :tag="dict.home.featured"
+      :action="dict.actions.play"
+      :to="localePath(locale, `/games/${featured.slug}`)"
+      :art-label="dict.home.featuredArt"
+    />
+
+    <CategoryFilter v-model="filter" :options="filterOptions" :label="dict.home.categoriesTitle" />
+
+    <section id="games" aria-labelledby="games-title" class="scroll-mt-24">
+      <SectionHeading id="games-title" :title="listTitle" />
+      <div aria-live="polite">
+        <GameGrid v-if="shown.length" :games="shown" :locale="locale" />
+        <p v-else class="text-dim">{{ dict.home.noGames }}</p>
+      </div>
     </section>
 
-    <section aria-labelledby="latest-title" class="mt-14">
-      <SectionHeading id="latest-title" :title="dict.home.latestTitle">
-        <template #action>
-          <NuxtLink to="/games" :class="moreLink">{{ dict.actions.allGames }}</NuxtLink>
-        </template>
-      </SectionHeading>
-      <GameGrid :games="games.slice(0, 6)" :locale="locale" :category-labels="categoryLabels" />
-    </section>
+    <AdSlot slot-id="home-content" :label="dict.ads.label" :mock-text="dict.ads.mock" />
 
-    <AdSlot slot-id="home-content" class="mt-16" :label="dict.ads.label" :mock-text="dict.ads.mock" />
-
-    <section aria-labelledby="hot-title" class="mt-16">
+    <section aria-labelledby="hot-title">
       <SectionHeading id="hot-title" :title="dict.home.hotTitle">
         <template #action>
-          <NuxtLink to="/hot" :class="moreLink">{{ dict.home.hotMore }}</NuxtLink>
+          <NuxtLink to="/hot" class="inline-flex min-h-11 items-center text-caption text-hl hover:underline">{{ dict.home.hotMore }}</NuxtLink>
         </template>
       </SectionHeading>
-      <HotTable
-        :entries="withoutStats(games)"
-        :caption="dict.home.hotCaption"
-        :labels="dict.home"
-        :locale="locale"
-        :category-labels="categoryLabels"
-      />
+      <div class="flex items-start gap-3 rounded-xl border border-line bg-panel p-3.5 md:items-center md:gap-[15px] md:p-[18px]">
+        <Icon name="chart" :size="28" class="shrink-0 text-hl" />
+        <div>
+          <p class="text-[15px] font-bold">{{ dict.home.hotEmptyTitle }}</p>
+          <p class="text-caption leading-[1.7] text-dim">{{ dict.home.hotEmptyBody }}</p>
+        </div>
+      </div>
     </section>
-
-    <div class="mt-12 text-center">
-      <ButtonLink href="/games" variant="secondary" size="lg">{{ dict.actions.allGames }}</ButtonLink>
-    </div>
   </Container>
 </template>

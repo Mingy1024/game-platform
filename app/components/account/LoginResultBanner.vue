@@ -51,7 +51,7 @@ onBeforeUnmount(() => window.clearTimeout(timer));
       <strong>{{ labels.loginError }}</strong>{{ labels.loginErrorRest }}
       <template #action>
         <LoginLink
-          class="press flex min-h-11 shrink-0 items-center rounded-full bg-express px-3.5 text-[15px] font-bold text-white hover:bg-express-deep"
+          :class="buttonClass('primary')"
         >
           {{ labels.retry }}
         </LoginLink>

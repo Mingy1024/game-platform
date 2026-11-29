@@ -20,7 +20,7 @@ defineProps<{
     </span>
     <div class="min-w-0">
       <p :style="{ fontSize: u(17), fontWeight: 900, lineHeight: 1.3 }">{{ title }}</p>
-      <p :style="{ fontSize: u(14), color: '#c9cfd8', lineHeight: 1.4 }">{{ body }}</p>
+      <p :style="{ fontSize: u(14), color: 'var(--stage-sub)', lineHeight: 1.4 }">{{ body }}</p>
     </div>
   </div>
 </template>

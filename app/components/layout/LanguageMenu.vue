@@ -49,38 +49,35 @@ onBeforeUnmount(() => listen(false));
       :aria-controls="panelId"
       :aria-label="fmt(labels.languageSwitch, { name: current.nativeName })"
       data-testid="language-button"
-      class="flex min-h-11 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 font-semibold text-ink hover:bg-sign-tint md:border md:border-line md:px-3"
+      class="flex min-h-11 min-w-11 cursor-pointer items-center justify-center gap-[5px] whitespace-nowrap rounded-lg border border-line px-2.5 text-caption text-ink aria-expanded:border-hl aria-expanded:bg-panel"
       @click="open = !open"
     >
-      <Icon name="globe" :size="20" />
-      <span class="text-sm md:hidden">{{ current.shortName }}</span>
-      <span class="hidden md:inline">{{ current.nativeName }}</span>
+      <Icon name="globe" :size="18" />
+      <span>{{ current.shortName }}</span>
       <Icon name="down" :size="14" class="hidden md:block" />
     </button>
 
     <template v-if="open">
-      <div class="fixed inset-0 z-40 bg-canvas/55 md:hidden" aria-hidden="true" />
+      <div class="fixed inset-0 z-40 bg-[var(--scrim-soft)] md:hidden" aria-hidden="true" />
       <div
         :id="panelId"
         role="dialog"
         :aria-label="labels.language"
-        class="fixed inset-x-0 bottom-0 z-50 rounded-t-3xl bg-card px-4 pb-5 pt-2.5 shadow-[0_-12px_32px_rgb(16_19_26/0.18)] md:absolute md:inset-x-auto md:bottom-auto md:right-0 md:top-full md:mt-2 md:w-56 md:rounded-2xl md:border md:border-line md:p-2 md:shadow-[0_12px_32px_rgb(16_19_26/0.18)]"
+        class="fixed inset-x-0 bottom-0 z-50 rounded-t-[22px] bg-card pb-[22px] pt-2 shadow-[0_-10px_40px_var(--shadow-strong)] md:absolute md:inset-x-auto md:bottom-auto md:right-0 md:top-full md:mt-1.5 md:w-[260px] md:overflow-hidden md:rounded-[14px] md:border md:border-line md:pb-0 md:pt-0 md:shadow-[0_16px_40px_var(--shadow)]"
       >
-        <div class="md:hidden">
-          <span class="mx-auto block h-1.5 w-10 rounded-full bg-line" aria-hidden="true" />
-          <div class="flex items-center justify-between px-1 pb-1.5 pt-1">
-            <p class="text-xl font-extrabold text-sign">{{ labels.language }}</p>
-            <button
-              type="button"
-              :aria-label="labels.close"
-              class="flex size-11 cursor-pointer items-center justify-center rounded-full text-muted"
-              @click="open = false"
-            >
-              <Icon name="close" :size="22" />
-            </button>
-          </div>
+        <span class="mx-auto mb-1.5 mt-1 block h-[5px] w-11 rounded-[3px] bg-line md:hidden" aria-hidden="true" />
+        <div class="flex items-center justify-between pb-1 pl-4 pr-2 pt-2 font-black">
+          <p>{{ labels.language }}</p>
+          <button
+            type="button"
+            :aria-label="labels.close"
+            class="grid size-11 cursor-pointer place-items-center rounded-xl text-ink"
+            @click="open = false"
+          >
+            <Icon name="close" :size="22" />
+          </button>
         </div>
-        <ul class="flex flex-col gap-0.5">
+        <ul class="py-1.5">
           <li v-for="item in LOCALES" :key="item">
             <!-- 換語言用一般連結整頁切換（<html lang>、字型都會跟著換） -->
             <a
@@ -88,8 +85,8 @@ onBeforeUnmount(() => listen(false));
               :lang="localeInfo[item].htmlLang"
               :hreflang="localeInfo[item].htmlLang"
               :aria-current="item === locale ? 'true' : undefined"
-              :class="`flex min-h-13 items-center justify-between gap-3 rounded-xl px-4 text-lg md:min-h-11 md:px-3 md:text-base ${
-                item === locale ? 'bg-sign-tint font-extrabold text-sign' : 'font-semibold text-ink hover:bg-platform'
+              :class="`flex min-h-12 items-center justify-between px-4 text-base font-bold ${
+                item === locale ? 'bg-panel text-hl' : 'text-ink hover:bg-ground'
               }`"
               @click="remember(item)"
             >

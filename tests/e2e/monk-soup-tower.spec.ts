@@ -487,7 +487,7 @@ test.describe("3D 效能", () => {
 });
 
 test.describe("紀錄與分享", () => {
-  test("J1 J4 J5 結算存本機紀錄；分享面板、成績圖 1080×1350；成績連結顯示朋友的成績、預覽圖是成績圖、noindex", async ({ page, context }) => {
+  test("J1 J4 J5 結算存本機紀錄；分享面板、成績圖 1200×630；成績連結顯示朋友的成績、預覽圖是成績圖、noindex", async ({ page, context }) => {
     const problems = watchConsole(page);
     await enter(page);
     await playToFinal(page);
@@ -501,7 +501,7 @@ test.describe("紀錄與分享", () => {
     await expect(page.getByTestId("share-card")).toBeVisible({ timeout: 60_000 });
     await expect(page.getByTestId("share-copy")).toBeVisible();
     const size = await page.getByTestId("share-card").evaluate((img: HTMLImageElement) => [img.naturalWidth, img.naturalHeight]);
-    expect(size).toEqual([1080, 1350]);
+    expect(size).toEqual([1200, 630]);
     await context.grantPermissions(["clipboard-read", "clipboard-write"]).catch(() => undefined);
     await page.getByTestId("share-copy").click();
     const link = await page.evaluate(() => navigator.clipboard.readText()).catch(() => "");

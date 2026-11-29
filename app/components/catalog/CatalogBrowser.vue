@@ -35,77 +35,74 @@ function clearFilters() {
 }
 
 const chip = (selected: boolean) =>
-  `min-h-11 cursor-pointer rounded-full px-4 font-semibold transition-colors ${
-    selected ? "bg-edge text-ink" : "bg-platform text-sign ring-1 ring-inset ring-line hover:bg-sign-tint"
+  `min-h-11 cursor-pointer rounded-full px-4 font-bold ${
+    selected ? "bg-action text-on-action" : "bg-panel text-hl shadow-[inset_0_0_0_1px_var(--line)] hover:bg-hero"
   }`;
+const field = "flex min-h-12 items-center rounded-xl border-[1.5px] border-line bg-card";
+const label = "mb-1.5 block text-caption font-extrabold";
 </script>
 
 <template>
   <div>
-    <div class="flex flex-col gap-4 rounded-2xl border border-line bg-card p-4 sm:p-5">
-      <div class="flex flex-col gap-4 sm:flex-row sm:items-end">
-        <div class="flex-1">
-          <label :for="searchId" class="mb-1 block font-semibold text-ink">搜尋遊戲</label>
-          <div class="relative">
-            <Icon name="search" class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-            <input
-              :id="searchId"
-              v-model="keyword"
-              type="search"
-              placeholder="輸入遊戲名稱或玩法"
-              autocomplete="off"
-              class="h-12 w-full rounded-xl border border-line bg-platform pl-10 pr-3 text-ink placeholder:text-muted"
-            >
-          </div>
+    <div class="grid grid-cols-1 items-end gap-3.5 md:grid-cols-[minmax(0,1fr)_220px]">
+      <div>
+        <label :for="searchId" :class="label">搜尋遊戲</label>
+        <div :class="`${field} gap-2 px-3.5 text-dim focus-within:border-hl`">
+          <Icon name="search" />
+          <input
+            :id="searchId"
+            v-model="keyword"
+            type="search"
+            placeholder="輸入遊戲名稱或玩法"
+            autocomplete="off"
+            class="w-full min-w-0 bg-transparent text-ink outline-none placeholder:text-dim placeholder:opacity-100"
+          >
         </div>
-        <div>
-          <label :for="sortId" class="mb-1 block font-semibold text-ink">排序</label>
+      </div>
+      <div>
+        <label :for="sortId" :class="label">排序</label>
+        <div :class="`${field} relative focus-within:border-hl`">
           <select
             :id="sortId"
             v-model="sort"
-            class="h-12 w-full cursor-pointer rounded-xl border border-line bg-platform px-3 text-ink sm:w-40"
+            class="h-12 w-full cursor-pointer appearance-none bg-transparent pl-3.5 pr-10 font-bold text-ink outline-none"
           >
             <option value="newest">最新上線</option>
             <option value="title">名稱</option>
           </select>
+          <Icon name="down" :size="18" class="pointer-events-none absolute right-3.5" />
         </div>
       </div>
-
-      <fieldset>
-        <legend class="mb-1 font-semibold text-ink">分類</legend>
-        <div class="flex flex-wrap gap-2">
-          <button type="button" :aria-pressed="category === null" :class="chip(category === null)" @click="category = null">
-            全部
-          </button>
-          <button
-            v-for="item in categories"
-            :key="item.slug"
-            type="button"
-            :aria-pressed="category === item.slug"
-            :class="chip(category === item.slug)"
-            @click="category = item.slug"
-          >
-            {{ item.name }}
-          </button>
-        </div>
-      </fieldset>
     </div>
 
-    <p class="mb-4 mt-6 text-muted" role="status">
+    <fieldset class="mt-4 min-w-0">
+      <legend :class="label">分類</legend>
+      <div class="flex flex-wrap gap-2">
+        <button type="button" :aria-pressed="category === null" :class="chip(category === null)" @click="category = null">
+          全部
+        </button>
+        <button
+          v-for="item in categories"
+          :key="item.slug"
+          type="button"
+          :aria-pressed="category === item.slug"
+          :class="chip(category === item.slug)"
+          @click="category = item.slug"
+        >
+          {{ item.name }}
+        </button>
+      </div>
+    </fieldset>
+
+    <p class="mb-3.5 mt-[18px] font-extrabold" role="status">
       {{ filtering ? `符合條件的遊戲共 ${results.length} 款` : `共 ${results.length} 款遊戲` }}
     </p>
 
     <GameGrid v-if="results.length > 0" :games="results" heading-level="h2" />
-    <div v-else class="rounded-2xl border border-dashed border-line bg-card px-5 py-10 text-center">
-      <p class="text-lg font-bold text-ink">找不到符合的遊戲</p>
-      <p class="mt-1 text-muted">換個關鍵字，或清除篩選條件看全部遊戲。</p>
-      <button
-        type="button"
-        class="press mt-5 min-h-11 cursor-pointer rounded-full bg-card px-5 font-bold text-sign ring-2 ring-inset ring-sign hover:bg-sign-tint"
-        @click="clearFilters"
-      >
-        清除篩選條件
-      </button>
+    <div v-else class="rounded-2xl border-[1.5px] border-dashed border-line bg-card px-5 py-8 text-center">
+      <p class="mb-1 text-lg font-bold">找不到符合的遊戲</p>
+      <p class="mb-3.5 text-dim">換個關鍵字，或清除篩選條件看全部遊戲。</p>
+      <AppButton variant="secondary" @click="clearFilters">清除篩選條件</AppButton>
     </div>
   </div>
 </template>

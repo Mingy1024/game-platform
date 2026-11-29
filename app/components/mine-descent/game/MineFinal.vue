@@ -33,7 +33,7 @@ const notes = computed(() => {
   if (list.length === 0) list.push({ key: "best", record: false, text: fmt(t.best, { depth: formatNumber(o.records.depth ?? 0, locale.value), score: formatNumber(o.records.score ?? 0, locale.value) }) });
   return list;
 });
-const pill = (background: string, color = "#fff") => ({
+const pill = (background: string, color = "var(--stage-text)") => ({
   padding: `${u(4)} ${u(12)}`,
   borderRadius: "999px",
   background,
@@ -45,77 +45,71 @@ const comic = (background: string) => ({
   minHeight: u(44),
   borderRadius: u(14),
   background,
-  border: `${u(4)} solid #1a120c`,
-  boxShadow: `${u(4)} ${u(4)} 0 #1a120c`,
-  color: "#1a120c",
+  border: `${u(4)} solid var(--mine-ink)`,
+  boxShadow: `${u(4)} ${u(4)} 0 var(--mine-ink)`,
+  color: "var(--mine-ink)",
 });
 </script>
 
 <template>
-  <div v-if="result" data-testid="final-panel" :data-reason="result.reason" data-no-brake class="absolute inset-0 flex flex-col overflow-y-auto" :style="{ background: 'rgba(26,18,12,0.9)', padding: `${u(10)} ${u(20)}`, gap: u(6) }">
+  <div v-if="result" data-testid="final-panel" :data-reason="result.reason" data-no-brake class="absolute inset-0 flex flex-col overflow-y-auto" :style="{ background: 'color-mix(in srgb, var(--mine-ink) 90%, transparent)', padding: `${u(10)} ${u(20)}`, gap: u(6) }">
     <div class="flex items-center justify-between" :style="{ gap: u(8) }">
-      <span :style="pill('#e8452c')">{{ text.title }}</span>
+      <span :style="pill('var(--mine-red)')">{{ text.title }}</span>
       <div class="flex shrink-0" :style="{ gap: u(6) }"><MineSoundButtons :labels="base.stage" /></div>
     </div>
     <div class="flex flex-col items-center text-center" :style="{ gap: u(1) }">
       <MoleFace pose="dizzy" :size="u(78)" />
-      <p :style="{ fontSize: u(14), fontWeight: 900, color: '#fff3d0' }" data-testid="final-reason">{{ result.reason === "hp" ? text.final.reasonHp : text.final.reasonFall }}</p>
-      <span :style="{ fontSize: u(13), fontWeight: 700, color: '#e8d4a0' }">{{ text.final.reached }}</span>
-      <span class="tabular-nums" :style="{ fontSize: u(46), fontWeight: 900, fontStyle: 'italic', lineHeight: 1.05, color: '#ffd23f', WebkitTextStroke: `${u(2.5)} #1a120c`, paintOrder: 'stroke fill' }" data-testid="final-depth" :data-depth="result.depth">
+      <p :style="{ fontSize: u(14), fontWeight: 900, color: 'var(--mine-cream)' }" data-testid="final-reason">{{ result.reason === "hp" ? text.final.reasonHp : text.final.reasonFall }}</p>
+      <span :style="{ fontSize: u(13), fontWeight: 700, color: 'var(--mine-sand)' }">{{ text.final.reached }}</span>
+      <span class="tabular-nums" :style="{ fontSize: u(46), fontWeight: 900, fontStyle: 'italic', lineHeight: 1.05, color: 'var(--mine-gold)', WebkitTextStroke: `${u(2.5)} var(--mine-ink)`, paintOrder: 'stroke fill' }" data-testid="final-depth" :data-depth="result.depth">
         <CountUp :value="result.depth" :locale="locale" /><span :style="{ fontSize: u(20) }"> {{ text.hud.unit }}</span>
       </span>
-      <span :style="{ fontSize: u(15), fontWeight: 700, color: '#e8d4a0' }">
+      <span :style="{ fontSize: u(15), fontWeight: 700, color: 'var(--mine-sand)' }">
         {{ text.final.total }}
-        <span class="tabular-nums" :style="{ fontSize: u(24), fontWeight: 900, color: '#fff3d0' }" data-testid="final-total" :data-total="result.total"><CountUp :value="result.total" :locale="locale" /></span>
+        <span class="tabular-nums" :style="{ fontSize: u(24), fontWeight: 900, color: 'var(--mine-cream)' }" data-testid="final-total" :data-total="result.total"><CountUp :value="result.total" :locale="locale" /></span>
       </span>
       <span
         v-for="note in notes"
         :key="note.key"
         data-testid="record-note"
         :data-new-record="note.record"
-        :style="{ ...pill(note.record ? '#ffd23f' : '#3a2618', note.record ? '#1a120c' : '#e8d4a0'), marginTop: u(3), whiteSpace: 'normal', fontSize: u(13) }"
+        :style="{ ...pill(note.record ? 'var(--mine-gold)' : 'var(--mine-dark-soft)', note.record ? 'var(--mine-ink)' : 'var(--mine-sand)'), marginTop: u(3), whiteSpace: 'normal', fontSize: u(13) }"
       >
         {{ note.text }}
       </span>
     </div>
     <!-- 上榜詢問出現時先收起各項得分，按鈕才不會被擠出遊戲框 -->
-    <dl v-if="!askConsent" :aria-label="text.final.partsLabel" class="grid grid-cols-3" :style="{ borderRadius: u(14), background: '#2a1710', padding: `${u(2)} ${u(10)}`, columnGap: u(10) }">
+    <dl v-if="!askConsent" :aria-label="text.final.partsLabel" class="grid grid-cols-3" :style="{ borderRadius: u(14), background: 'var(--mine-dark)', padding: `${u(2)} ${u(10)}`, columnGap: u(10) }">
       <div v-for="part in parts" :key="part.key" class="flex flex-col items-center tabular-nums" :style="{ padding: `${u(4)} 0`, fontWeight: 700, fontSize: u(13) }">
-        <dt :style="{ color: '#e8d4a0' }" class="text-center">{{ part.label }}</dt>
+        <dt :style="{ color: 'var(--mine-sand)' }" class="text-center">{{ part.label }}</dt>
         <dd :data-testid="`part-${part.key}`" :style="{ fontSize: u(17), fontWeight: 900 }">{{ formatNumber(part.value, locale) }}</dd>
       </div>
     </dl>
-    <div
+    <ConsentPrompt
       v-if="askConsent"
-      role="group"
-      aria-labelledby="consent-title"
-      data-testid="consent-prompt"
-      class="flex flex-col"
-      :style="{ borderRadius: u(14), border: `${u(3)} solid #ffd23f`, background: '#fff3d0', color: '#1a120c', padding: `${u(10)} ${u(12)}`, gap: u(6) }"
-    >
-      <p id="consent-title" :style="{ fontSize: u(16), fontWeight: 900 }">{{ base.final.consentTitle }}</p>
-      <p :style="{ fontSize: u(13), lineHeight: 1.5 }">
-        {{ base.final.consentBody }}
-        <a href="/privacy" target="_blank" rel="noopener" class="font-bold underline underline-offset-2">{{ base.final.consentPrivacy }}</a>
-      </p>
-      <div class="flex" :style="{ gap: u(8) }">
-        <button type="button" data-testid="consent-yes" class="flex-1 cursor-pointer font-black" :style="{ ...comic('#ffd23f'), minHeight: u(44), fontSize: u(16) }" @click="joinLeaderboard">{{ base.final.consentYes }}</button>
-        <button type="button" data-testid="consent-no" class="flex-1 cursor-pointer font-black" :style="{ ...comic('#ffffff'), minHeight: u(44), fontSize: u(16) }" @click="declineLeaderboard">{{ base.final.consentNo }}</button>
-      </div>
-    </div>
-    <p v-if="props.outcome && !props.outcome.saved" class="text-center" :style="{ fontSize: u(12), color: '#e8d4a0', lineHeight: 1.4 }" data-testid="not-saved">
+      :labels="base.final"
+      :box-style="{ borderRadius: u(14), border: `${u(3)} solid var(--mine-gold)`, background: 'var(--mine-cream)', color: 'var(--mine-ink)', padding: `${u(10)} ${u(12)}` }"
+      :body-style="{ fontSize: u(13) }"
+      :yes-style="{ ...comic('var(--mine-gold)'), minHeight: u(44), fontSize: u(16) }"
+      :no-style="{ ...comic('var(--stage-text)'), minHeight: u(44), fontSize: u(16) }"
+      :title-size="u(16)"
+      :gap="u(6)"
+      @yes="joinLeaderboard"
+      @no="declineLeaderboard"
+    />
+    <p v-if="props.outcome && !props.outcome.saved" class="text-center" :style="{ fontSize: u(12), color: 'var(--mine-sand)', lineHeight: 1.4 }" data-testid="not-saved">
       {{ text.final.notSaved }}
     </p>
     <div class="mt-auto flex shrink-0 flex-col" :style="{ gap: u(6) }">
-      <button type="button" data-testid="share-button" class="flex cursor-pointer items-center justify-center font-black" :style="{ ...comic('#ffd23f'), minHeight: u(44), fontSize: u(17), gap: u(8) }" @click="$emit('share')">
+      <button type="button" data-testid="share-button" class="flex cursor-pointer items-center justify-center font-black" :style="{ ...comic('var(--mine-gold)'), minHeight: u(44), fontSize: u(17), gap: u(8) }" @click="$emit('share')">
         <Icon name="share" :size="20" />
         {{ text.final.share }}
       </button>
       <div class="flex" :style="{ gap: u(10) }">
-        <button type="button" data-testid="again-button" class="flex-1 cursor-pointer font-black" :style="{ ...comic('#e8452c'), color: '#fff3d0', fontSize: u(17) }" @click="$emit('again')">
+        <button type="button" data-testid="again-button" class="flex-1 cursor-pointer font-black" :style="{ ...comic('var(--mine-red)'), color: 'var(--mine-cream)', fontSize: u(17) }" @click="$emit('again')">
           {{ text.final.again }}
         </button>
-        <button type="button" data-testid="back-to-intro-button" class="flex-1 cursor-pointer font-black" :style="{ ...comic('#fff3d0'), fontSize: u(17) }" @click="$emit('back')">
+        <button type="button" data-testid="back-to-intro-button" class="flex-1 cursor-pointer font-black" :style="{ ...comic('var(--mine-cream)'), fontSize: u(17) }" @click="$emit('back')">
           {{ text.final.back }}
         </button>
       </div>

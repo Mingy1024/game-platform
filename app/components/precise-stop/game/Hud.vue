@@ -26,7 +26,7 @@ const view = computed(() => {
     zoomed,
   };
 });
-const label = { fontSize: u(13), fontWeight: 700, color: "#aab3c5" };
+const label = { fontSize: u(13), fontWeight: 700, color: "var(--stage-label)" };
 const big = { fontSize: u(34), fontWeight: 900, lineHeight: 1.1 };
 </script>
 
@@ -42,9 +42,9 @@ const big = { fontSize: u(34), fontWeight: 900, lineHeight: 1.1 };
       :aria-valuemax="100"
       :aria-valuenow="Math.round(view.progress * 100)"
       class="relative"
-      :style="{ height: u(10), borderRadius: u(5), background: '#2a3040' }"
+      :style="{ height: u(10), borderRadius: u(5), background: 'var(--stage-track)' }"
     >
-      <div class="absolute inset-y-0 left-0" :style="{ width: `${view.progress * 100}%`, borderRadius: u(5), background: '#6b7a99' }" />
+      <div class="absolute inset-y-0 left-0" :style="{ width: `${view.progress * 100}%`, borderRadius: u(5), background: 'var(--stage-track-fill)' }" />
       <div
         class="absolute"
         :style="{
@@ -54,11 +54,11 @@ const big = { fontSize: u(34), fontWeight: 900, lineHeight: 1.1 };
           height: u(18),
           marginLeft: u(-9),
           borderRadius: u(6),
-          background: '#cc4409',
-          border: `${u(2)} solid #fff`,
+          background: 'var(--stage-primary)',
+          border: `${u(2)} solid var(--stage-text)`,
         }"
       />
-      <div class="absolute right-0" :style="{ top: u(-6), width: u(6), height: u(22), borderRadius: u(2), background: '#ffc83d' }" />
+      <div class="absolute right-0" :style="{ top: u(-6), width: u(6), height: u(22), borderRadius: u(2), background: 'var(--stage-accent)' }" />
     </div>
     <div class="flex items-end justify-between">
       <div class="flex flex-col">
@@ -67,29 +67,29 @@ const big = { fontSize: u(34), fontWeight: 900, lineHeight: 1.1 };
       </div>
       <div class="flex flex-col items-end">
         <span :style="label">{{ view.zoomed ? text.hud.toMarkPrecise : text.hud.toMark }}</span>
-        <span class="tabular-nums" :style="{ ...big, color: '#ffc83d' }" data-testid="hud-distance">{{ view.distance }}<span :style="{ fontSize: u(16), marginLeft: u(4) }">m</span></span>
+        <span class="tabular-nums" :style="{ ...big, color: 'var(--stage-accent)' }" data-testid="hud-distance">{{ view.distance }}<span :style="{ fontSize: u(16), marginLeft: u(4) }">m</span></span>
       </div>
     </div>
     <div class="flex justify-between" :style="{ ...label, gap: u(8) }">
-      <span :style="{ color: view.braking ? '#fff' : undefined }" data-testid="hud-brake">
+      <span :style="{ color: view.braking ? 'var(--stage-text)' : undefined }" data-testid="hud-brake">
         {{ fmt(text.hud.brake, { percent: view.percent }) }}{{ "\u3000" }}{{ view.braking ? text.hud.braking : text.hud.coasting }}
       </span>
-      <span class="tabular-nums text-right" :style="{ color: view.late ? '#ff8a57' : undefined }">{{ view.elapsed }}</span>
+      <span class="tabular-nums text-right" :style="{ color: view.late ? 'var(--stage-warn)' : undefined }">{{ view.elapsed }}</span>
     </div>
-    <div :style="{ height: u(8), borderRadius: u(4), background: '#2a3040', overflow: 'hidden' }">
-      <div :style="{ width: `${view.percent}%`, height: '100%', background: '#ffc83d' }" />
+    <div :style="{ height: u(8), borderRadius: u(4), background: 'var(--stage-track)', overflow: 'hidden' }">
+      <div :style="{ width: `${view.percent}%`, height: '100%', background: 'var(--stage-accent)' }" />
     </div>
     <!-- 整個遊戲框都能按住煞車；這顆按鈕讓操作一目了然，也給鍵盤和輔助工具使用 -->
     <div
       aria-hidden="true"
-      class="flex items-center justify-center font-black text-white"
+      class="flex items-center justify-center font-black text-stage-text"
       :style="{
         marginTop: u(2),
         minHeight: u(60),
         borderRadius: u(18),
         fontSize: u(22),
-        background: view.braking ? '#a83606' : '#cc4409',
-        boxShadow: view.braking ? `inset 0 ${u(4)} 0 #7d2804` : `0 ${u(5)} 0 #a83606`,
+        background: view.braking ? 'var(--stage-primary-deep)' : 'var(--stage-primary)',
+        boxShadow: view.braking ? `inset 0 ${u(4)} 0 var(--stage-primary-press)` : `0 ${u(5)} 0 var(--stage-primary-deep)`,
         transform: view.braking ? `translateY(${u(3)})` : undefined,
       }"
     >

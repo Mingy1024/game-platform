@@ -23,7 +23,7 @@ export function textUnits(value: string): number {
 /** 站名、坡度只用漢字或假名的語言，5 站橫排在手機上也放得下 */
 export const COMPACT_SCRIPT: Locale[] = ["zh-TW", "zh-CN", "ja"];
 
-export const pill = (background: string, color = "#fff") => ({
+export const pill = (background: string, color = "var(--stage-text)") => ({
   padding: `${u(4)} ${u(12)}`,
   borderRadius: "999px",
   background,
@@ -36,8 +36,8 @@ export const pill = (background: string, color = "#fff") => ({
 export const chip = {
   padding: `${u(3)} ${u(10)}`,
   borderRadius: "999px",
-  background: "rgba(255,255,255,0.88)",
-  color: "#14171f",
+  background: "var(--stage-chip)",
+  color: "var(--stage-text)",
   fontSize: u(13),
   fontWeight: 700,
   whiteSpace: "nowrap" as const,
@@ -48,6 +48,6 @@ export const cornerButton = {
   height: u(44),
   minWidth: "44px",
   minHeight: "44px",
-  borderRadius: u(12),
-  background: "rgba(16,19,26,0.75)",
+  borderRadius: u(14),
+  background: "var(--stage-btn)",
 };

@@ -101,12 +101,12 @@ function retryRefresh() {
 </script>
 
 <template>
-  <section class="flex flex-col gap-2.5 rounded-[18px] border border-line bg-card px-4 py-[18px] sm:px-6" data-testid="nick-form">
+  <section class="flex max-w-[560px] flex-col gap-2.5 rounded-2xl border border-line bg-card p-4 md:rounded-[18px] md:p-5" data-testid="nick-form">
     <div class="flex items-baseline justify-between">
-      <label :for="`${id}-nick`" class="text-lg font-black">暱稱</label>
-      <span class="text-sm tabular-nums text-muted" aria-hidden="true">{{ nickLength(cleaned) }}／{{ NICK_MAX }}</span>
+      <label :for="`${id}-nick`" class="text-base font-black">暱稱</label>
+      <span class="text-caption tabular-nums text-dim" aria-hidden="true">{{ nickLength(cleaned) }}／{{ NICK_MAX }}</span>
     </div>
-    <p :id="`${id}-help`" class="-mt-1.5 text-sm text-muted">榜上和成績圖都用這個名字</p>
+    <p :id="`${id}-help`" class="-mt-2 text-caption text-dim">榜上和成績圖都用這個名字</p>
     <form class="flex flex-col gap-2.5" @submit.prevent="submit">
       <input
         :id="`${id}-nick`"
@@ -118,17 +118,14 @@ function retryRefresh() {
         enterkeyhint="done"
         :aria-invalid="error ? true : undefined"
         :aria-describedby="`${id}-help ${id}-status ${id}-rules`"
-        :class="`min-h-13 w-full rounded-xl bg-card px-3.5 text-lg font-bold text-ink placeholder:font-normal placeholder:text-muted disabled:bg-platform ${
-          error ? 'border-2 border-express' : 'border border-line'
+        :class="`min-h-[50px] w-full rounded-xl border-[1.5px] px-3.5 text-[17px] text-ink placeholder:text-faint disabled:bg-panel disabled:text-dim ${
+          error ? 'border-action bg-invalid-tint' : 'border-line bg-card focus:border-hl'
         }`"
         @input="onInput"
       >
       <div :id="`${id}-status`" aria-live="polite">
-        <p v-if="error" class="flex items-center gap-1.5 text-[15px] font-bold text-express-deep" data-testid="nick-error">
-          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
-            <circle cx="12" cy="12" r="9.5" />
-            <path d="M12 7.5v5.5M12 16.5v.2" />
-          </svg>
+        <p v-if="error" class="flex flex-wrap items-center gap-1.5 text-sm font-extrabold text-action" data-testid="nick-error">
+          <Icon name="alert" :size="18" />
           {{ ERROR_TEXT[error.error](error.next) }}
           <button
             v-if="error.error === 'stale'"
@@ -141,25 +138,25 @@ function retryRefresh() {
             重新讀取
           </button>
         </p>
-        <p v-else-if="saved" role="status" class="flex items-center gap-1.5 text-[15px] font-bold text-signal" data-testid="nick-saved">
-          <Icon name="check" :size="18" />
+        <p v-else-if="saved" role="status" class="flex items-center gap-1.5 text-sm font-extrabold text-ok" data-testid="nick-saved">
+          <Icon name="checkCircle" :size="18" />
           改好了
         </p>
       </div>
-      <div v-if="coolingDown && nextAt" class="rounded-xl bg-sign-tint px-3 py-2.5 text-[15px]" data-testid="nick-next">
+      <div v-if="coolingDown && nextAt" class="rounded-xl bg-panel px-3.5 py-2.5 text-sm" data-testid="nick-next">
         下次可以改：<strong>{{ taiwanDay(nextAt) }}</strong>
       </div>
-      <ul v-else :id="`${id}-rules`" class="list-disc pl-5 text-sm leading-relaxed text-muted">
+      <ul v-else :id="`${id}-rules`" class="list-disc pl-5 text-sm text-dim">
         <li>2 到 12 個字</li>
         <li>7 天可以改一次</li>
         <li>不能放網址或電話</li>
         <li>不雅或冒用的名字，會被改回隨機名字</li>
       </ul>
-      <div class="mt-1 flex gap-2">
+      <div class="mt-1 flex flex-wrap gap-3">
         <button
           type="submit"
           :disabled="coolingDown || busy || !cleaned || unchanged || shownLiveError !== null"
-          class="press min-h-12 flex-1 rounded-full bg-express px-4 font-bold text-white hover:bg-express-deep disabled:bg-line disabled:text-muted"
+          :class="buttonClass('primary')"
         >
           儲存
         </button>
@@ -167,13 +164,13 @@ function retryRefresh() {
           v-if="current.custom"
           type="button"
           :disabled="busy"
-          class="press min-h-12 flex-1 rounded-full border border-line bg-card px-4 font-bold text-sign disabled:opacity-60"
+          :class="buttonClass('outline')"
           @click="reset"
         >
           改回隨機名字
         </button>
       </div>
-      <p v-if="!coolingDown" class="text-sm text-muted">儲存之後，下次可以改：{{ afterSave }}</p>
+      <p v-if="!coolingDown" class="text-caption text-dim">儲存之後，下次可以改：{{ afterSave }}</p>
     </form>
   </section>
 </template>

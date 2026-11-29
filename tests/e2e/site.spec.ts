@@ -34,23 +34,25 @@ test("A3 首頁、全部遊戲、分類頁、熱門榜都連得到精準停車�
   expect(problems).toEqual([]);
 });
 
-test("A3 首頁主推區有遊戲預覽圖", async ({ page }) => {
+test("A3 首頁主推區有遊戲卡匣插圖（2026-11-29 小小卡匣改版：書架上兩個卡匣）", async ({ page }) => {
   await page.goto("/");
-  const preview = page.locator('section[aria-labelledby="featured-title"] img');
-  await expect(preview).toBeVisible();
-  const box = await preview.boundingBox();
-  expect(box!.width).toBeGreaterThan(200);
-  expect(box!.height).toBeGreaterThan(200);
-  expect(await preview.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
+  const art = page.locator('section[aria-labelledby="featured-title"] [role="img"]');
+  await expect(art).toBeVisible();
+  const covers = art.locator("img");
+  await expect(covers).toHaveCount(2);
+  for (const cover of await covers.all()) {
+    const box = await cover.boundingBox();
+    expect(box!.width).toBeGreaterThan(90);
+    expect(await cover.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
+  }
 });
 
-test("I1 首頁的預覽圖、開始鈕、遊戲卡都先進介紹頁，不會直接開始", async ({ page }) => {
+test("I1 首頁的開始鈕、遊戲卡都先進介紹頁，不會直接開始", async ({ page }) => {
   const featured = 'section[aria-labelledby="featured-title"]';
   // 首頁主打是和尚端湯上塔（2026-11-28 第 9 題）；遊戲卡用精準停車
   const FEATURED = "/games/monk-soup-tower";
   const entries: [string, string][] = [
-    [`${featured} a[aria-hidden="true"]`, FEATURED],
-    [`${featured} a[href="${FEATURED}"]:not([aria-hidden])`, FEATURED],
+    [`${featured} a[href="${FEATURED}"]`, FEATURED],
     [`main a[href="${GAME}"]:not(${featured} a)`, GAME],
   ];
   for (const [entry, target] of entries) {

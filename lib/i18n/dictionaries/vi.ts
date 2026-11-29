@@ -1,13 +1,13 @@
 import type { Dictionary } from "./index";
 
 export const vi: Dictionary = {
-  brand: "Ga Game Nhỏ",
+  brand: "Băng Game Tí Hon",
   tagline: "Không cần tải, không cần đăng ký, mở là chơi",
   description:
-    "Ga Game Nhỏ tập hợp các mini game tự làm, chơi ngay trên trình duyệt. Chơi được trên điện thoại và máy tính, không cần tải về hay đăng ký.",
+    "Băng Game Tí Hon tập hợp các mini game tự làm, chơi ngay trên trình duyệt. Chơi được trên điện thoại và máy tính, không cần tải về hay đăng ký.",
   nav: {
     label: "Điều hướng chính",
-    games: "Tất cả game",
+    games: "Game",
     hot: "Bảng phổ biến",
     me: "Kỷ lục của tôi",
     openMenu: "Mở menu",
@@ -30,8 +30,7 @@ export const vi: Dictionary = {
   },
   actions: {
     play: "Chơi ngay",
-    allGames: "Xem tất cả game",
-    backToGames: "Về danh sách game",
+    gamesArea: "Về danh sách game",
     backHome: "Về trang chủ",
   },
   ads: {
@@ -44,12 +43,14 @@ export const vi: Dictionary = {
     home: "Trang chủ",
   },
   home: {
-    lead: "Mini game chơi được trên điện thoại và máy tính. Mỗi ván một hai phút. Chọn một game và bắt đầu.",
+    devices: "Chơi được trên điện thoại và máy tính",
     featured: "Nổi bật",
-    previous: "Ga trước",
-    next: "Ga sau",
+    featuredArt: "Băng game mini tự làm",
     categoriesTitle: "Tìm theo thể loại",
-    latestTitle: "Game mới nhất",
+    all: "Tất cả",
+    allGamesTitle: "Tất cả game",
+    categoryGames: "Game {name}",
+    noGames: "Chưa có game nào trong mục này.",
     hotTitle: "Bảng phổ biến",
     hotMore: "Xem toàn bộ bảng",
     hotCaption: "Xếp hạng game phổ biến",
@@ -325,6 +326,7 @@ export const vi: Dictionary = {
       freeNote: "Xem ai dừng chuẩn nhất",
       stopped: "Dừng chuẩn {count}/5 ga",
       newRecord: "Kỷ lục mới",
+      points: "điểm",
     },
     shared: {
       banner: "Bạn của bạn được {score} điểm. Đến lượt bạn!",
@@ -913,6 +915,7 @@ export const vi: Dictionary = {
     card: {
       invite: "Bạn có bưng vững hơn không?",
       newRecord: "Kỷ lục mới",
+      grade: "Hạng {grade}",
       soup: "Canh",
       temp: "Nhiệt",
       time: "Thời gian",

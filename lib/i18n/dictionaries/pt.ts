@@ -2,13 +2,13 @@ import type { Dictionary } from "./index";
 
 /** Português do Brasil */
 export const pt: Dictionary = {
-  brand: "Estaçãozinha de Jogos",
+  brand: "Cartuchinho",
   tagline: "Sem baixar, sem cadastro: abriu, jogou",
   description:
-    "A Estaçãozinha de Jogos reúne minijogos originais para jogar direto no navegador, no celular ou no computador, sem baixar nada e sem cadastro.",
+    "O Cartuchinho reúne minijogos originais para jogar direto no navegador, no celular ou no computador, sem baixar nada e sem cadastro.",
   nav: {
     label: "Navegação principal",
-    games: "Todos os jogos",
+    games: "Jogos",
     hot: "Mais jogados",
     me: "Meus recordes",
     openMenu: "Abrir menu",
@@ -31,8 +31,7 @@ export const pt: Dictionary = {
   },
   actions: {
     play: "Jogar",
-    allGames: "Ver todos os jogos",
-    backToGames: "Voltar para todos os jogos",
+    gamesArea: "Voltar à lista de jogos",
     backHome: "Voltar ao início",
   },
   ads: {
@@ -45,12 +44,14 @@ export const pt: Dictionary = {
     home: "Início",
   },
   home: {
-    lead: "Minijogos para o celular e o computador. Uma partida leva um ou dois minutos. Escolha um e comece.",
+    devices: "Funciona no celular e no computador",
     featured: "Destaque",
-    previous: "Estação anterior",
-    next: "Próxima estação",
+    featuredArt: "Cartuchos de minijogos originais",
     categoriesTitle: "Procurar por categoria",
-    latestTitle: "Jogos mais recentes",
+    all: "Todos",
+    allGamesTitle: "Todos os jogos",
+    categoryGames: "Jogos de {name}",
+    noGames: "Ainda não há jogos nesta categoria.",
     hotTitle: "Mais jogados",
     hotMore: "Ver o ranking completo",
     hotCaption: "Ranking dos jogos mais jogados",
@@ -326,6 +327,7 @@ export const pt: Dictionary = {
       freeNote: "Veja quem para mais perto",
       stopped: "{count} de 5 paradas no alvo",
       newRecord: "Novo recorde",
+      points: "pts",
     },
     shared: {
       banner: "Seu amigo fez {score} pontos. Agora é a sua vez!",
@@ -914,6 +916,7 @@ export const pt: Dictionary = {
     card: {
       invite: "Você leva com mais firmeza?",
       newRecord: "Novo recorde",
+      grade: "Nota {grade}",
       soup: "Sopa",
       temp: "Temp.",
       time: "Tempo",

@@ -32,18 +32,18 @@ const neighbour = (offset: number, fallback: string) => {
       style="object-position: 40% 50%"
     >
     <div v-if="stop.rain" class="ps-rain absolute inset-0" />
-    <div class="absolute inset-0" style="background: rgba(16, 19, 26, 0.3)" />
+    <div class="absolute inset-0" style="background: color-mix(in srgb, var(--stage-shade) 30%, transparent)" />
     <div class="absolute z-10 flex" :style="{ right: u(14), top: u(12), gap: u(6) }">
       <SoundButtons :text="text" />
     </div>
 
     <div class="absolute flex flex-col items-center" :style="{ left: u(24), right: u(24), top: u(24), gap: u(12) }">
-      <span :style="{ ...pill('#1d3a8f'), fontSize: u(15) }">
+      <span :style="{ ...pill('var(--stage-chip)'), fontSize: u(15) }">
         {{ fmt(text.hud.station, { n: index + 1, total: STATIONS_PER_RUN }) }}
       </span>
       <div
-        class="flex max-w-full flex-col items-center bg-white text-sign"
-        :style="{ border: `${u(4)} solid #1d3a8f`, borderRadius: u(14), padding: `${u(6)} ${u(32)} ${u(6)}` }"
+        class="flex max-w-full flex-col items-center bg-stage-card text-[var(--ps-navy)]"
+        :style="{ border: `${u(4)} solid var(--ps-navy)`, borderRadius: u(14), padding: `${u(6)} ${u(32)} ${u(6)}` }"
       >
         <span
           class="whitespace-nowrap"
@@ -58,9 +58,9 @@ const neighbour = (offset: number, fallback: string) => {
         >
           {{ name.name }}
         </span>
-        <span :style="{ fontSize: u(14), fontWeight: 700, letterSpacing: u(2), color: '#4a5263' }">{{ name.sub }}</span>
-        <div class="w-full bg-sign" :style="{ height: u(6), borderRadius: u(3), marginTop: u(2) }" />
-        <span class="whitespace-nowrap" :style="{ marginTop: u(4), fontSize: u(13), fontWeight: 700, color: '#4a5263' }">
+        <span :style="{ fontSize: u(14), fontWeight: 700, letterSpacing: u(2), color: 'var(--stage-card-sub)' }">{{ name.sub }}</span>
+        <div class="w-full bg-[var(--ps-navy)]" :style="{ height: u(6), borderRadius: u(3), marginTop: u(2) }" />
+        <span class="whitespace-nowrap" :style="{ marginTop: u(4), fontSize: u(13), fontWeight: 700, color: 'var(--stage-card-sub)' }">
           {{
             fmt(text.briefing.neighbours, {
               previous: neighbour(-1, text.briefing.origin),
@@ -79,26 +79,26 @@ const neighbour = (offset: number, fallback: string) => {
         top: u(214),
         padding: `${u(14)} ${u(18)}`,
         borderRadius: u(18),
-        background: 'rgba(16,19,26,0.9)',
+        background: 'color-mix(in srgb, var(--stage-shade) 90%, transparent)',
         gap: u(10),
       }"
     >
-      <p :style="{ fontSize: u(16), fontWeight: 900, color: '#ffc83d' }">{{ text.briefing.heading }}</p>
-      <BriefRow v-if="stop.rain" icon="rain" tint="#2a3a5c" color="#8fb0ff" :title="text.briefing.rainTitle" :body="text.briefing.rainBody" />
-      <BriefRow v-else icon="sun" tint="#3a3420" color="#ffc83d" :title="text.briefing.clearTitle" :body="text.briefing.clearBody" />
-      <BriefRow v-if="kind === 'flat'" icon="flat" tint="#26303f" color="#c9cfd8" :title="text.briefing.flatTitle" :body="text.briefing.flatBody" />
+      <p :style="{ fontSize: u(16), fontWeight: 900, color: 'var(--stage-accent)' }">{{ text.briefing.heading }}</p>
+      <BriefRow v-if="stop.rain" icon="rain" tint="var(--ps-tint-rain)" color="var(--ps-rain)" :title="text.briefing.rainTitle" :body="text.briefing.rainBody" />
+      <BriefRow v-else icon="sun" tint="var(--ps-tint-sun)" color="var(--stage-accent)" :title="text.briefing.clearTitle" :body="text.briefing.clearBody" />
+      <BriefRow v-if="kind === 'flat'" icon="flat" tint="var(--ps-tint-flat)" color="var(--stage-sub)" :title="text.briefing.flatTitle" :body="text.briefing.flatBody" />
       <BriefRow
         v-else
         :icon="kind === 'down' ? 'slopeDown' : 'slopeUp'"
-        tint="#4a2a1c"
-        color="#ff9a6b"
+        tint="var(--ps-tint-slope)"
+        color="var(--ps-slope)"
         :title="gradeLabel(stop, text)"
         :body="kind === 'down' ? text.briefing.downBody : text.briefing.upBody"
       />
       <BriefRow
         icon="gauge"
-        tint="#3a3420"
-        color="#ffc83d"
+        tint="var(--ps-tint-sun)"
+        color="var(--stage-accent)"
         :title="fmt(text.briefing.speed, { speed: stop.speedKmh, time: formatDecimal(stop.targetTime, locale) })"
         :body="fmt(text.briefing.speedBody, { distance: formatNumber(stop.startDistance, locale) })"
       />
@@ -108,13 +108,13 @@ const neighbour = (offset: number, fallback: string) => {
       <button
         type="button"
         data-testid="depart-button"
-        class="cursor-pointer font-black text-white"
-        :style="{ minHeight: u(58), borderRadius: u(18), background: '#cc4409', boxShadow: `0 ${u(5)} 0 #a83606`, fontSize: u(22) }"
+        class="cursor-pointer font-black text-stage-text"
+        :style="{ minHeight: u(58), borderRadius: u(18), background: 'var(--stage-primary)', boxShadow: `0 ${u(5)} 0 var(--stage-primary-deep)`, fontSize: u(22) }"
         @click="$emit('depart')"
       >
         {{ text.briefing.depart }}
       </button>
-      <p class="hidden text-center md:block" :style="{ fontSize: u(13), color: '#e3e7ec' }">{{ text.briefing.departHint }}</p>
+      <p class="hidden text-center md:block" :style="{ fontSize: u(13), color: 'var(--stage-sub)' }">{{ text.briefing.departHint }}</p>
     </div>
   </div>
 </template>

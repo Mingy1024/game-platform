@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { FLAGS } from "@/lib/flags";
 
-usePageMeta({ title: "隱私權政策", description: "遊戲小站會處理哪些資料、存在哪裡、用了哪些第三方服務。", canonical: "/privacy" });
-const link = "font-bold text-sign underline underline-offset-2";
+usePageMeta({ title: "隱私權政策", description: "小小卡匣會處理哪些資料、存在哪裡、用了哪些第三方服務。", canonical: "/privacy" });
+const link = "font-bold text-hl underline underline-offset-2";
 </script>
 
 <template>
@@ -62,7 +62,7 @@ const link = "font-bold text-sign underline underline-offset-2";
       <ProseSection v-if="FLAGS.leaderboard" title="排行榜與訪客代號">
         <p>排行榜公開的只有暱稱、名次、成績、創下的時間，以及是不是訪客。Google 帳號代碼和訪客代號都不會公開。</p>
         <p>
-          沒登入的人玩完一局，成績也會上排行榜：第一次送出成績時，本站建立一個「訪客」，配一個隨機暱稱，並在你的瀏覽器存一個訪客代號（<code class="font-mono text-[15px]">gs_guest</code>
+          沒登入的人玩完一局，成績也會上排行榜：第一次送出成績時，本站建立一個「訪客」，配一個隨機暱稱，並在你的瀏覽器存一個訪客代號（<code>gs_guest</code>
           cookie，資料庫只存它的雜湊值）。訪客保存的資料和帳號一樣：精準停車每天今日挑戰的最佳分、自由模式的最佳分、累計完美停車次數，下班逃離辦公室每天的最佳分與歷史最佳分，礦坑大逃亡的最高分與最深深度，和尚端湯上塔兩種模式的最佳分數與時間，以及建立和最後使用的時間。
         </p>
         <p>訪客 90 天沒玩會自動刪除，紀錄一起刪掉。之後用 Google 登入時，訪客的紀錄會併進帳號，訪客隨即刪除。</p>
@@ -71,10 +71,10 @@ const link = "font-bold text-sign underline underline-offset-2";
       </ProseSection>
       <ProseSection title="Cookie">
         <ul class="list-disc space-y-1 pl-6">
-          <li><code class="font-mono text-[15px]">gs_session</code>：記住你已經登入，最長 400 天，登出就刪除。</li>
-          <li><code class="font-mono text-[15px]">gs_oauth</code>：登入過程中防止偽造請求，10 分鐘後失效。</li>
+          <li><code>gs_session</code>：記住你已經登入，最長 400 天，登出就刪除。</li>
+          <li><code>gs_oauth</code>：登入過程中防止偽造請求，10 分鐘後失效。</li>
           <li v-if="FLAGS.leaderboard">
-            <code class="font-mono text-[15px]">gs_guest</code>：沒登入時記住你的排行榜訪客，最長 400 天；登入 Google、刪除訪客紀錄或訪客 90 天沒玩被刪除時失效。
+            <code>gs_guest</code>：沒登入時記住你的排行榜訪客，最長 400 天；登入 Google、刪除訪客紀錄或訪客 90 天沒玩被刪除時失效。
           </li>
         </ul>
         <p v-if="FLAGS.leaderboard">gs_session、gs_oauth 只在登入時設定；gs_guest 在第一次送出成績時設定（歐洲經濟區、英國、瑞士要先同意）。</p>

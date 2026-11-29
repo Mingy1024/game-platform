@@ -12,8 +12,8 @@ const style = {
   minWidth: "44px",
   minHeight: "44px",
   borderRadius: u(14),
-  border: `${u(2)} solid #ffffff`,
-  background: "rgba(20,24,32,0.72)",
+  border: `${u(2)} solid var(--stage-text)`,
+  background: "color-mix(in srgb, var(--stage-chip-base) 72%, transparent)",
 };
 </script>
 
@@ -24,7 +24,7 @@ const style = {
     data-testid="music-button"
     :aria-label="musicOff ? props.labels.unmuteMusic : props.labels.muteMusic"
     :aria-pressed="!musicOff"
-    class="flex shrink-0 cursor-pointer items-center justify-center text-white"
+    class="flex shrink-0 cursor-pointer items-center justify-center text-stage-text"
     :style="style"
     @click="setMusicOff(!musicOff)"
   >
@@ -36,7 +36,7 @@ const style = {
     data-testid="mute-button"
     :aria-label="muted ? props.labels.unmute : props.labels.mute"
     :aria-pressed="!muted"
-    class="flex shrink-0 cursor-pointer items-center justify-center text-white"
+    class="flex shrink-0 cursor-pointer items-center justify-center text-stage-text"
     :style="style"
     @click="setMuted(!muted)"
   >

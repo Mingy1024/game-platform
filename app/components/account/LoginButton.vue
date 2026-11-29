@@ -3,8 +3,8 @@ import { detectInAppBrowser, externalBrowserUrl } from "@/lib/account/in-app-bro
 import type { Dictionary } from "@/lib/i18n/dictionaries";
 
 const sizes = {
-  md: { button: "min-h-12 gap-2 py-1.5 pl-2 pr-4 text-base", mark: "size-8", icon: 18 },
-  lg: { button: "min-h-13 gap-2.5 py-1.5 pl-2 pr-5 text-[17px]", mark: "size-9", icon: 20 },
+  md: { button: "min-h-[50px] gap-2.5 py-1.5 pl-[7px] pr-5 text-base", mark: "size-9", icon: 20 },
+  lg: { button: "min-h-13 gap-2.5 py-1.5 pl-2 pr-6 text-[17px]", mark: "size-10", icon: 22 },
 } as const;
 
 /**
@@ -15,7 +15,7 @@ const { size = "md" } = defineProps<{ labels: Dictionary["account"]; size?: keyo
 const inApp = useClientValue(() => detectInAppBrowser(navigator.userAgent));
 const style = computed(() => sizes[size]);
 const look = computed(
-  () => `press inline-flex shrink-0 items-center rounded-full bg-sign font-bold text-white hover:bg-sign-deep ${style.value.button}`,
+  () => `press inline-flex shrink-0 items-center rounded-full bg-action font-extrabold text-on-action hover:bg-action-deep ${style.value.button}`,
 );
 const externalHref = () => externalBrowserUrl(window.location.href);
 </script>
@@ -23,7 +23,7 @@ const externalHref = () => externalBrowserUrl(window.location.href);
 <template>
   <InAppNotice v-if="inApp === 'other'" :labels="labels" />
   <a v-else-if="inApp === 'line-android'" :href="externalHref()" :class="look" data-testid="login-button">
-    <span :class="`flex items-center justify-center rounded-full bg-card text-sign ${style.mark}`">
+    <span :class="`flex items-center justify-center rounded-full bg-card text-hl ${style.mark}`">
       <Icon name="globe" :size="style.icon" />
     </span>
     {{ labels.openBrowser }}

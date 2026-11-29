@@ -27,8 +27,8 @@ const keyStyle = {
   height: u(26),
   padding: `0 ${u(6)}`,
   borderRadius: u(7),
-  background: "#1c1712",
-  color: "#ffffff",
+  background: "var(--office-ink)",
+  color: "var(--stage-text)",
   fontSize: u(13),
   fontWeight: 700,
 };
@@ -36,15 +36,15 @@ const keyStyle = {
 
 <template>
   <div v-if="view" class="absolute inset-0 flex flex-col justify-end" data-no-brake data-testid="event-dialog" :style="{ padding: `${u(18)} ${u(16)} ${u(24)}`, gap: u(10) }">
-    <div class="absolute inset-0" style="background: rgba(10, 12, 18, 0.5)" />
-    <div class="relative" :style="{ background: '#ffffff', borderRadius: u(20), padding: `${u(12)} ${u(16)}`, color: '#1c1712', boxShadow: `0 ${u(5)} 0 rgba(0,0,0,0.25)` }">
-      <div class="flex items-center justify-between" :style="{ gap: u(8), fontSize: u(13), fontWeight: 700, color: '#a8380a' }">
+    <div class="absolute inset-0" style="background: color-mix(in srgb, var(--stage-vignette) 50%, transparent)" />
+    <div class="relative" :style="{ background: 'var(--stage-text)', borderRadius: u(20), padding: `${u(12)} ${u(16)}`, color: 'var(--office-ink)', boxShadow: `0 ${u(5)} 0 color-mix(in srgb, var(--palette-black) 25%, transparent)` }">
+      <div class="flex items-center justify-between" :style="{ gap: u(8), fontSize: u(13), fontWeight: 700, color: 'var(--stage-primary-deep)' }">
         <span>{{ text.event.title }} · {{ text.event.from[view.pool] }}</span>
         <span class="tabular-nums" data-testid="event-timer">{{ fmt(text.event.timer, { seconds: formatDecimal(view.left, game.locale) }) }}</span>
       </div>
       <p :style="{ fontSize: u(22), fontWeight: 900, lineHeight: 1.3, marginTop: u(4) }" data-testid="event-prompt">{{ view.prompt }}</p>
-      <div :style="{ height: u(6), borderRadius: u(3), background: '#ece5dc', marginTop: u(8), overflow: 'hidden' }">
-        <div :style="{ width: `${(view.left / 3) * 100}%`, height: '100%', background: view.left < 1 ? '#ff5a3d' : '#e8762d' }" />
+      <div :style="{ height: u(6), borderRadius: u(3), background: 'var(--office-paper)', marginTop: u(8), overflow: 'hidden' }">
+        <div :style="{ width: `${(view.left / 3) * 100}%`, height: '100%', background: view.left < 1 ? 'var(--office-alert)' : 'var(--office-orange)' }" />
       </div>
     </div>
     <button
@@ -58,9 +58,9 @@ const keyStyle = {
         minHeight: u(56),
         padding: `${u(8)} ${u(14)}`,
         borderRadius: u(16),
-        border: `${u(2)} solid #1c1712`,
-        background: '#ffffff',
-        color: '#1c1712',
+        border: `${u(2)} solid var(--office-ink)`,
+        background: 'var(--stage-text)',
+        color: 'var(--office-ink)',
         fontSize: u(17),
         lineHeight: 1.3,
       }"

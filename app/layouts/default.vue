@@ -31,7 +31,7 @@ useHead(() => {
   <div class="flex min-h-screen flex-col">
     <a
       href="#main"
-      class="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-full focus:bg-sign focus:px-5 focus:py-3 focus:font-bold focus:text-white"
+      class="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-full focus:bg-action focus:px-5 focus:py-3 focus:font-bold focus:text-on-action"
     >
       {{ dict.nav.skipToContent }}
     </a>

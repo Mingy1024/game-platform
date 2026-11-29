@@ -2,10 +2,10 @@
 <template>
   <div
     data-game-stage
-    class="on-dark fixed inset-0 z-50 flex flex-col items-center justify-center gap-3 bg-canvas p-6 text-center text-white"
+    class="on-dark fixed inset-0 z-50 flex flex-col items-center justify-center gap-3 bg-stage p-6 text-center text-stage-text"
   >
     <slot>
-      <span class="ps-spinner size-10 rounded-full border-4 border-white/20 border-t-edge" role="status" />
+      <span class="ps-spinner size-10 rounded-full border-4 border-stage-text/20 border-t-accent" role="status" />
     </slot>
   </div>
 </template>

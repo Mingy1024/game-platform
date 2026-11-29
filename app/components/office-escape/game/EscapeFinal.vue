@@ -18,7 +18,7 @@ const result = computed(() => game.value.snapshot.value.result);
 const ending = computed(() => (result.value?.hidden ? text.value.final.endings.hidden : result.value ? text.value.final.endings[result.value.ending] : null));
 const multiplier = computed(() => (result.value ? { fast: 2, ontime: 1.5, overtime: 1 }[result.value.ending] : 1));
 const clock = computed(() => (result.value ? clockFromTenths(Math.round((result.value.clockTicks / 120) * 10)) : ""));
-const accent = computed(() => ({ fast: "#4fd69c", ontime: "#ffc83d", overtime: "#ff8a57" })[result.value?.ending ?? "ontime"]);
+const accent = computed(() => ({ fast: "var(--stage-on)", ontime: "var(--stage-accent)", overtime: "var(--stage-warn)" })[result.value?.ending ?? "ontime"]);
 const parts = computed(() => (["time", "graze", "event", "item"] as const).map((key) => ({ key, label: text.value.final.parts[key], value: result.value?.parts[key] ?? 0 })));
 
 const me = useMe();
@@ -37,7 +37,7 @@ function recordText(outcome: SaveOutcome) {
       : fmt(t.final.recordChange, { from: formatNumber(outcome.previousBest, locale.value), to: formatNumber(total, locale.value) })
   }`;
 }
-const pill = (background: string, color = "#fff") => ({
+const pill = (background: string, color = "var(--stage-text)") => ({
   padding: `${u(4)} ${u(12)}`,
   borderRadius: "999px",
   background,
@@ -49,19 +49,19 @@ const button = (background: string, shadow: string) => ({ minHeight: u(48), bord
 </script>
 
 <template>
-  <div v-if="result && ending" data-testid="final-panel" :data-ending="result.hidden ? 'hidden' : result.ending" data-no-brake class="absolute inset-0 flex flex-col overflow-y-auto bg-canvas" :style="{ padding: `${u(14)} ${u(20)}`, gap: u(8) }">
+  <div v-if="result && ending" data-testid="final-panel" :data-ending="result.hidden ? 'hidden' : result.ending" data-no-brake class="absolute inset-0 flex flex-col overflow-y-auto bg-stage" :style="{ padding: `${u(14)} ${u(20)}`, gap: u(8) }">
     <div class="flex items-center justify-between" :style="{ gap: u(8) }">
-      <span :style="pill('#cc4409')">{{ text.title }}</span>
+      <span :style="pill('var(--stage-primary)')">{{ text.title }}</span>
       <div class="flex shrink-0" :style="{ gap: u(6) }"><EscapeSoundButtons :labels="base.stage" /></div>
     </div>
     <div class="flex flex-col items-center text-center" :style="{ gap: u(2) }">
       <h2 data-testid="ending-title" :style="{ fontSize: u(26), fontWeight: 900, color: accent, lineHeight: 1.2 }">{{ ending.title }}</h2>
-      <p v-if="result.hidden" :style="{ fontSize: u(13), color: '#aab3c5' }">{{ ending.body }}</p>
-      <span :style="{ fontSize: u(14), fontWeight: 700, color: '#aab3c5', marginTop: u(2) }">{{ text.final.total }}</span>
+      <p v-if="result.hidden" :style="{ fontSize: u(13), color: 'var(--stage-label)' }">{{ ending.body }}</p>
+      <span :style="{ fontSize: u(14), fontWeight: 700, color: 'var(--stage-label)', marginTop: u(2) }">{{ text.final.total }}</span>
       <span class="tabular-nums" :style="{ fontSize: u(46), fontWeight: 900, lineHeight: 1.05 }" data-testid="final-total" :data-total="result.total">
         <CountUp :value="result.total" :locale="locale" />
       </span>
-      <span :style="{ fontSize: u(14), fontWeight: 700, color: '#c9cfd8' }" data-testid="ending-line">
+      <span :style="{ fontSize: u(14), fontWeight: 700, color: 'var(--stage-sub)' }" data-testid="ending-line">
         {{ result.ending === "overtime" ? fmt(text.final.short, { seconds: formatDecimal(result.secondsShort ?? 0, locale) }) : fmt(text.final.clock, { time: clock }) }}
         · {{ fmt(text.final.multiplier, { value: multiplier.toFixed(1) }) }}
       </span>
@@ -69,61 +69,52 @@ const button = (background: string, shadow: string) => ({ minHeight: u(48), bord
         v-if="outcome"
         data-testid="record-note"
         :data-new-record="outcome.isNewRecord"
-        :style="{ ...pill(outcome.isNewRecord ? '#ffc83d' : '#1b2030', outcome.isNewRecord ? '#14171f' : '#c9cfd8'), marginTop: u(4), whiteSpace: 'normal' }"
+        :style="{ ...pill(outcome.isNewRecord ? 'var(--stage-accent)' : 'var(--stage-bar)', outcome.isNewRecord ? 'var(--on-stage-accent)' : 'var(--stage-sub)'), marginTop: u(4), whiteSpace: 'normal' }"
       >
         {{ recordText(outcome) }}
       </span>
     </div>
     <!-- 上榜詢問出現時先收起各項得分，按鈕才不會被擠出遊戲框 -->
-    <dl v-if="!askConsent" :aria-label="text.final.partsLabel" class="grid grid-cols-2" :style="{ borderRadius: u(16), background: '#1b2030', padding: `${u(6)} ${u(14)}`, columnGap: u(16) }">
+    <dl v-if="!askConsent" :aria-label="text.final.partsLabel" class="grid grid-cols-2" :style="{ borderRadius: u(16), background: 'var(--stage-bar)', padding: `${u(6)} ${u(14)}`, columnGap: u(16) }">
       <div
         v-for="(part, index) in parts"
         :key="part.key"
         class="flex items-baseline justify-between tabular-nums"
-        :style="{ padding: `${u(4)} 0`, borderTop: index > 1 ? '1px solid #2a3040' : undefined, fontSize: u(13), fontWeight: 700, gap: u(6) }"
+        :style="{ padding: `${u(4)} 0`, borderTop: index > 1 ? '1px solid var(--stage-track)' : undefined, fontSize: u(13), fontWeight: 700, gap: u(6) }"
       >
-        <dt class="min-w-0 break-words" :style="{ color: '#c9cfd8' }">{{ part.label }}</dt>
+        <dt class="min-w-0 break-words" :style="{ color: 'var(--stage-sub)' }">{{ part.label }}</dt>
         <dd :data-testid="`part-${part.key}`" class="shrink-0">{{ formatNumber(part.value, locale) }}</dd>
       </div>
     </dl>
-    <p v-if="!askConsent && newLines > 0" data-testid="new-lines" class="text-center" :style="{ fontSize: u(13), color: '#ffc83d', fontWeight: 700 }">
+    <p v-if="!askConsent && newLines > 0" data-testid="new-lines" class="text-center" :style="{ fontSize: u(13), color: 'var(--stage-accent)', fontWeight: 700 }">
       {{ fmt(text.final.seen, { count: newLines }) }}
     </p>
-    <div
+    <ConsentPrompt
       v-if="askConsent"
-      role="group"
-      aria-labelledby="consent-title"
-      data-testid="consent-prompt"
-      class="flex flex-col text-ink"
-      :style="{ borderRadius: u(16), border: `${u(2)} solid #ffc83d`, background: '#fff9e6', padding: `${u(10)} ${u(12)}`, gap: u(6) }"
-    >
-      <p id="consent-title" :style="{ fontSize: u(16), fontWeight: 900 }">{{ base.final.consentTitle }}</p>
-      <p :style="{ fontSize: u(13), lineHeight: 1.5, color: '#4a5263' }">
-        {{ base.final.consentBody }}
-        <a href="/privacy" target="_blank" rel="noopener" class="font-bold text-sign underline underline-offset-2">{{ base.final.consentPrivacy }}</a>
-      </p>
-      <div class="flex" :style="{ gap: u(8) }">
-        <button type="button" data-testid="consent-yes" class="flex-1 cursor-pointer font-black text-white" :style="{ minHeight: u(44), borderRadius: u(999), background: '#1d3a8f', fontSize: u(16) }" @click="joinLeaderboard">
-          {{ base.final.consentYes }}
-        </button>
-        <button type="button" data-testid="consent-no" class="flex-1 cursor-pointer font-black" :style="{ minHeight: u(44), borderRadius: u(999), border: '1px solid #d5dbe3', background: '#ffffff', fontSize: u(16) }" @click="declineLeaderboard">
-          {{ base.final.consentNo }}
-        </button>
-      </div>
-    </div>
-    <p v-if="props.outcome && !props.outcome.saved" class="text-center" :style="{ fontSize: u(12), color: '#aab3c5', lineHeight: 1.4 }" data-testid="not-saved">
+      :labels="base.final"
+      :box-style="{ borderRadius: u(16), background: 'var(--stage-fill)', padding: u(14), color: 'var(--stage-text)' }"
+      :body-style="{ fontSize: u(14), color: 'var(--stage-sub)' }"
+      :yes-style="{ minHeight: u(48), borderRadius: u(14), background: 'var(--stage-primary)', color: 'var(--stage-text)', fontSize: u(16) }"
+      :no-style="{ minHeight: u(48), borderRadius: u(14), background: 'var(--stage-alt)', color: 'var(--stage-text)', fontSize: u(16) }"
+      :title-size="u(16)"
+      :gap="u(8)"
+      link-class="text-stage-accent"
+      @yes="joinLeaderboard"
+      @no="declineLeaderboard"
+    />
+    <p v-if="props.outcome && !props.outcome.saved" class="text-center" :style="{ fontSize: u(12), color: 'var(--stage-label)', lineHeight: 1.4 }" data-testid="not-saved">
       {{ text.final.notSaved }}
     </p>
     <div class="mt-auto flex shrink-0 flex-col" :style="{ gap: u(8) }">
-      <button type="button" data-testid="share-button" class="flex cursor-pointer items-center justify-center font-black text-ink" :style="{ minHeight: u(52), borderRadius: u(16), background: '#ffc83d', boxShadow: `0 ${u(4)} 0 #b8860b`, fontSize: u(19), gap: u(8) }" @click="$emit('share')">
+      <button type="button" data-testid="share-button" class="flex cursor-pointer items-center justify-center font-black text-stage-text" :style="{ minHeight: u(52), borderRadius: u(16), background: 'var(--stage-primary)', boxShadow: `0 ${u(4)} 0 var(--stage-primary-deep)`, fontSize: u(17), gap: u(8) }" @click="$emit('share')">
         <Icon name="share" :size="20" />
         {{ text.final.share }}
       </button>
       <div class="flex" :style="{ gap: u(10) }">
-        <button type="button" data-testid="again-button" class="flex-1 cursor-pointer font-black text-white" :style="button('#cc4409', '#a83606')" @click="$emit('again')">
+        <button type="button" data-testid="again-button" class="flex-1 cursor-pointer font-black text-stage-text" :style="button('var(--stage-alt)', 'var(--stage-alt-deep)')" @click="$emit('again')">
           {{ text.final.again }}
         </button>
-        <button type="button" data-testid="back-to-intro-button" class="flex-1 cursor-pointer font-black text-white" :style="{ minHeight: u(48), borderRadius: u(16), border: `${u(2)} solid #c9cfd8`, fontSize: u(17) }" @click="$emit('back')">
+        <button type="button" data-testid="back-to-intro-button" class="flex-1 cursor-pointer font-black text-stage-text" :style="button('var(--stage-alt)', 'var(--stage-alt-deep)')" @click="$emit('back')">
           {{ text.final.back }}
         </button>
       </div>

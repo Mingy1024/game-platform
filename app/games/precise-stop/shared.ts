@@ -16,11 +16,11 @@ export const u = (px: number) => `${(px / 4.2).toFixed(3)}cqw`;
 
 /** 判定的代表色：綠完美、深藍優秀、灰良好、橘過站 */
 export const judgementColor: Record<Judgement, { from: string; to: string; text: string }> = {
-  perfect: { from: "#1f9a66", to: "#16794f", text: "#4fd69c" },
-  great: { from: "#2f55c4", to: "#1d3a8f", text: "#8fb0ff" },
-  good: { from: "#5b6478", to: "#3a4152", text: "#ffffff" },
-  fair: { from: "#5b6478", to: "#3a4152", text: "#c9cfd8" },
-  miss: { from: "#e0560f", to: "#a83606", text: "#ff8a57" },
+  perfect: { from: "var(--ps-perfect-from)", to: "var(--ps-perfect-to)", text: "var(--ps-perfect-text)" },
+  great: { from: "var(--ps-great-from)", to: "var(--ps-great-to)", text: "var(--ps-great-text)" },
+  good: { from: "var(--ps-good-from)", to: "var(--ps-good-to)", text: "var(--ps-good-text)" },
+  fair: { from: "var(--ps-good-from)", to: "var(--ps-good-to)", text: "var(--ps-fair-text)" },
+  miss: { from: "var(--ps-miss-from)", to: "var(--ps-miss-to)", text: "var(--ps-miss-text)" },
 };
 
 /**

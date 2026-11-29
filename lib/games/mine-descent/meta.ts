@@ -31,7 +31,7 @@ export function sharedMetadata(locale: Locale, slug: string, code: string): Page
   const text = getDictionary(locale).mineDescent;
   const title = fmt(text.share.text, { depth: formatNumber(run.depth, locale), score: formatNumber(run.total, locale) });
   const page = localePath(locale, `/games/${slug}/r/${code}`);
-  const image = { url: `${page}/card`, width: 1080, height: 1350, alt: title };
+  const image = { url: `${page}/card`, width: 1200, height: 630, alt: title };
   return {
     ...base,
     title,

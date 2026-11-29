@@ -250,7 +250,7 @@ test.describe("操作與流程", () => {
 });
 
 test.describe("結算、紀錄與分享", () => {
-  test("F8 J1 J3 J5 J6 J7 結算顯示、紀錄存本機、分享面板與成績連結、成績圖 1080×1350", async ({ page, context }) => {
+  test("F8 J1 J3 J5 J6 J7 結算顯示、紀錄存本機、分享面板與成績連結、成績圖 1200×630", async ({ page, context }) => {
     const problems = watchConsole(page);
     await enter(page);
     await playToFinal(page);
@@ -270,7 +270,7 @@ test.describe("結算、紀錄與分享", () => {
     const src = await page.getByTestId("share-card").getAttribute("src");
     expect(src).toMatch(/^blob:/);
     const size = await page.getByTestId("share-card").evaluate((img: HTMLImageElement) => [img.naturalWidth, img.naturalHeight]);
-    expect(size).toEqual([1080, 1350]);
+    expect(size).toEqual([1200, 630]);
     // 成績連結：從分享面板複製的連結打得開、顯示朋友的分數、社群預覽圖是成績圖
     await context.grantPermissions(["clipboard-read", "clipboard-write"]).catch(() => undefined);
     await page.getByTestId("share-copy").click();

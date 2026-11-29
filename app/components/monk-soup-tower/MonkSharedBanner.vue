@@ -10,16 +10,12 @@ const seed = run?.mode === "random" ? run.seed : null;
 </script>
 
 <template>
-  <div data-testid="shared-banner" class="mt-4 flex flex-wrap items-center gap-3 rounded-xl border border-edge bg-edge-tint px-4 py-3 font-bold text-ink">
-    <p class="min-w-0 flex-1">{{ props.banner }}</p>
-    <button
-      v-if="seed !== null"
-      type="button"
-      data-testid="challenge-same"
-      class="press min-h-11 cursor-pointer rounded-full bg-[#a8372c] px-4 font-extrabold text-white"
-      @click="start('random', seed)"
-    >
-      {{ text.shared.challenge }}
-    </button>
-  </div>
+  <SharedBanner>
+    {{ props.banner }}
+    <template v-if="seed !== null" #action>
+      <button type="button" data-testid="challenge-same" :class="buttonClass('primary')" @click="start('random', seed)">
+        {{ text.shared.challenge }}
+      </button>
+    </template>
+  </SharedBanner>
 </template>

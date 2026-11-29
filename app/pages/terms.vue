@@ -1,5 +1,5 @@
 <script setup lang="ts">
-usePageMeta({ title: "使用條款", description: "使用遊戲小站時的基本約定。", canonical: "/terms" });
+usePageMeta({ title: "使用條款", description: "使用小小卡匣時的基本約定。", canonical: "/terms" });
 </script>
 
 <template>

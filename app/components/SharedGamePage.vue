@@ -33,23 +33,17 @@ const banner = monk ? monkBanner(locale, code) : mine ? mineBanner(locale, code)
   </MonkSoupTowerPage>
   <MineDescentPage v-else-if="mine" :locale="locale">
     <template #banner>
-      <p v-if="banner" data-testid="shared-banner" class="mt-4 rounded-xl border border-edge bg-edge-tint px-4 py-3 font-bold text-ink">
-        {{ banner }}
-      </p>
+      <SharedBanner v-if="banner">{{ banner }}</SharedBanner>
     </template>
   </MineDescentPage>
   <OfficeEscapePage v-else-if="office" :locale="locale">
     <template #banner>
-      <p v-if="banner" data-testid="shared-banner" class="mt-4 rounded-xl border border-edge bg-edge-tint px-4 py-3 font-bold text-ink">
-        {{ banner }}
-      </p>
+      <SharedBanner v-if="banner">{{ banner }}</SharedBanner>
     </template>
   </OfficeEscapePage>
   <PreciseStopPage v-else :locale="locale">
     <template #banner>
-      <p v-if="banner" data-testid="shared-banner" class="mt-4 rounded-xl border border-edge bg-edge-tint px-4 py-3 font-bold text-ink">
-        {{ banner }}
-      </p>
+      <SharedBanner v-if="banner">{{ banner }}</SharedBanner>
     </template>
   </PreciseStopPage>
 </template>

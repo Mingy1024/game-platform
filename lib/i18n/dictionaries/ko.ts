@@ -1,13 +1,13 @@
 import type { Dictionary } from "./index";
 
 export const ko: Dictionary = {
-  brand: "게임 작은역",
+  brand: "꼬마 카트리지",
   tagline: "다운로드도 가입도 없이, 열면 바로 플레이",
   description:
-    "게임 작은역은 브라우저에서 바로 즐길 수 있는 오리지널 미니게임을 모아 둔 곳입니다. 휴대폰과 컴퓨터 모두에서 플레이할 수 있고, 다운로드나 가입이 필요 없습니다.",
+    "꼬마 카트리지는 브라우저에서 바로 즐길 수 있는 오리지널 미니게임을 모아 둔 곳입니다. 휴대폰과 컴퓨터 모두에서 플레이할 수 있고, 다운로드나 가입이 필요 없습니다.",
   nav: {
     label: "주요 메뉴",
-    games: "전체 게임",
+    games: "게임",
     hot: "인기 순위",
     me: "내 기록",
     openMenu: "메뉴 열기",
@@ -30,8 +30,7 @@ export const ko: Dictionary = {
   },
   actions: {
     play: "플레이",
-    allGames: "전체 게임 보기",
-    backToGames: "전체 게임으로",
+    gamesArea: "홈 게임 목록으로",
     backHome: "홈으로",
   },
   ads: {
@@ -44,12 +43,14 @@ export const ko: Dictionary = {
     home: "홈",
   },
   home: {
-    lead: "휴대폰과 컴퓨터에서 즐기는 미니게임. 한 판에 1~2분. 하나 골라 바로 시작하세요.",
+    devices: "휴대폰·컴퓨터 모두 플레이 가능",
     featured: "이 역의 추천",
-    previous: "이전 역",
-    next: "다음 역",
+    featuredArt: "오리지널 미니게임 카트리지",
     categoriesTitle: "카테고리로 찾기",
-    latestTitle: "새로운 게임",
+    all: "전체",
+    allGamesTitle: "전체 게임",
+    categoryGames: "{name} 게임",
+    noGames: "이 분류에는 아직 게임이 없습니다.",
     hotTitle: "인기 순위",
     hotMore: "전체 순위 보기",
     hotCaption: "인기 게임 순위",
@@ -325,6 +326,7 @@ export const ko: Dictionary = {
       freeNote: "누가 가장 정확하게 세우는지 겨뤄 보세요",
       stopped: "5개 역 중 {count}개 역 성공",
       newRecord: "신기록",
+      points: "점",
     },
     shared: {
       banner: "친구의 점수는 {score}점. 이제 당신 차례!",
@@ -913,6 +915,7 @@ export const ko: Dictionary = {
     card: {
       invite: "더 조심스럽게 옮길 수 있나요?",
       newRecord: "새 기록",
+      grade: "등급 {grade}",
       soup: "국",
       temp: "온도",
       time: "시간",

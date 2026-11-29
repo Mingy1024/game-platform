@@ -1,13 +1,13 @@
 import type { Dictionary } from "./index";
 
 export const zhCN: Dictionary = {
-  brand: "游戏小站",
+  brand: "小小卡匣",
   tagline: "免下载、免登录，点开就玩",
   description:
-    "游戏小站收录可以直接在浏览器玩的原创小游戏，手机和电脑都能玩，不用下载、不用注册。",
+    "小小卡匣收录可以直接在浏览器玩的原创小游戏，手机和电脑都能玩，不用下载、不用注册。",
   nav: {
     label: "主导航",
-    games: "全部游戏",
+    games: "游戏",
     hot: "热门榜",
     me: "我的记录",
     openMenu: "打开菜单",
@@ -30,8 +30,7 @@ export const zhCN: Dictionary = {
   },
   actions: {
     play: "开始玩",
-    allGames: "看全部游戏",
-    backToGames: "回全部游戏",
+    gamesArea: "回首页游戏区",
     backHome: "回首页",
   },
   ads: {
@@ -44,12 +43,14 @@ export const zhCN: Dictionary = {
     home: "首页",
   },
   home: {
-    lead: "手机、电脑都能玩的小游戏，一局一两分钟。选一款，直接开始。",
+    devices: "手机、电脑都能玩",
     featured: "本站主推",
-    previous: "上一站",
-    next: "下一站",
+    featuredArt: "原创小游戏卡匣",
     categoriesTitle: "按分类找游戏",
-    latestTitle: "最新游戏",
+    all: "全部",
+    allGamesTitle: "所有游戏",
+    categoryGames: "{name}游戏",
+    noGames: "这个分类目前没有游戏。",
     hotTitle: "热门榜",
     hotMore: "看完整热门榜",
     hotCaption: "热门游戏排行",
@@ -325,6 +326,7 @@ export const zhCN: Dictionary = {
       freeNote: "看看谁停得最准",
       stopped: "5 站停准 {count} 站",
       newRecord: "新纪录",
+      points: "分",
     },
     shared: {
       banner: "朋友拿到 {score} 分。换你挑战！",
@@ -913,6 +915,7 @@ export const zhCN: Dictionary = {
     card: {
       invite: "你送得更稳吗？",
       newRecord: "新纪录",
+      grade: "评级 {grade}",
       soup: "汤量",
       temp: "温度",
       time: "用时",

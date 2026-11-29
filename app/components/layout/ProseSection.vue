@@ -3,8 +3,8 @@ defineProps<{ title: string }>();
 </script>
 
 <template>
-  <section>
-    <h2 class="text-xl font-extrabold text-ink">{{ title }}</h2>
-    <div class="mt-3 space-y-3 text-ink"><slot /></div>
+  <section class="mt-[26px]">
+    <h2 class="mb-2 text-[21px] font-black">{{ title }}</h2>
+    <div class="space-y-2.5 leading-[1.8] [&_ul]:leading-[1.8]"><slot /></div>
   </section>
 </template>

@@ -12,9 +12,9 @@ const style = {
   minWidth: "44px",
   minHeight: "44px",
   borderRadius: u(14),
-  border: `${u(3)} solid #1a120c`,
-  background: "#fff3d0",
-  color: "#1a120c",
+  border: `${u(3)} solid var(--mine-ink)`,
+  background: "var(--mine-cream)",
+  color: "var(--mine-ink)",
 };
 </script>
 

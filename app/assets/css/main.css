@@ -1,8 +1,9 @@
 @import "tailwindcss";
+@import "./tokens.css";
 
 /*
- * 遊戲小站設計 token（車站主題）。
- * 元件一律使用語意名稱（bg-platform、text-sign…），不直接寫色碼。
+ * 小小卡匣的全站樣式。顏色一律來自 tokens.css 的變數：
+ * 元件用語意 class（bg-ground、text-dim、border-line…）或 var(--…)，不直接寫色碼。
  */
 :root {
   /* 字型（@nuxt/fonts 在建置時下載，跟著網站提供） */
@@ -10,68 +11,79 @@
   --font-sc: "Noto Sans SC";
   --font-kr: "Noto Sans KR";
   --font-latin: "Nunito";
-
-  --platform: #f5f7f6; /* 月台白：頁面底色 */
-  --card: #ffffff;
-  --sign: #1d3a8f; /* 站牌藍：品牌、標題、連結 */
-  --sign-deep: #152b6b;
-  --sign-tint: #e8edf9;
-  --express: #cc4409; /* 快車橘：唯一主要行動色（白字對比 4.7:1） */
-  --express-deep: #a83606;
-  --edge: #ffc83d; /* 月台黃：警戒線、選取狀態 */
-  --edge-tint: #fff4d1;
-  --signal: #16794f; /* 號誌綠：狀態 */
-  --signal-tint: #e3f4ec;
-  --ink: #14171f;
-  --muted: #4a5263;
-  --line: #d5dbe3;
-  --canvas: #10131a; /* 遊戲畫布預留區底色 */
 }
 
 @theme inline {
-  --color-platform: var(--platform);
+  --color-ground: var(--ground);
+  --color-panel: var(--panel);
+  --color-header: var(--header);
+  --color-hero: var(--hero);
   --color-card: var(--card);
-  --color-sign: var(--sign);
-  --color-sign-deep: var(--sign-deep);
-  --color-sign-tint: var(--sign-tint);
-  --color-express: var(--express);
-  --color-express-deep: var(--express-deep);
-  --color-edge: var(--edge);
-  --color-edge-tint: var(--edge-tint);
-  --color-signal: var(--signal);
-  --color-signal-tint: var(--signal-tint);
   --color-ink: var(--ink);
-  --color-muted: var(--muted);
+  --color-dim: var(--dim);
+  --color-faint: var(--faint);
   --color-line: var(--line);
-  --color-canvas: var(--canvas);
+  --color-line-soft: var(--line-soft);
+  --color-action: var(--action);
+  --color-action-deep: var(--action-deep);
+  --color-on-action: var(--on-action);
+  --color-hl: var(--hl);
+  --color-accent: var(--accent);
+  --color-on-accent: var(--on-accent);
+  --color-ok: var(--ok);
+  --color-ok-tint: var(--ok-tint);
+  --color-err-tint: var(--err-tint);
+  --color-info-tint: var(--info-tint);
+  --color-invalid-tint: var(--invalid-tint);
+  --color-danger: var(--danger);
+  --color-scrim: var(--scrim);
+  --color-glass: var(--glass);
+  --color-tooltip: var(--tooltip);
+  --color-on-tooltip: var(--on-tooltip);
+  --color-stage: var(--stage);
+  --color-stage-frame: var(--stage-frame);
+  --color-stage-bar: var(--stage-bar);
+  --color-stage-text: var(--stage-text);
+  --color-stage-sub: var(--stage-sub);
+  --color-stage-label: var(--stage-label);
+  --color-stage-card: var(--stage-card);
+  --color-stage-accent: var(--stage-accent);
+  --color-stage-primary: var(--stage-primary);
+  --color-stage-shade: var(--stage-shade);
 
   --font-sans:
-    var(--font-locale, var(--font-round)), var(--font-round), "Noto Sans TC",
+    var(--font-locale, var(--font-round)), var(--font-round), var(--font-latin), "Noto Sans TC",
     "PingFang TC", "Microsoft JhengHei",
     system-ui, sans-serif;
 
-  --text-xs: 0.875rem; /* 14：最小字級 */
+  --text-micro: 0.75rem; /* 12：圖上標註、表頭 */
+  --text-caption: 0.8125rem; /* 13：說明、麵包屑 */
+  --text-xs: 0.875rem; /* 14 */
   --text-sm: 0.875rem;
   --text-base: 1rem;
   --text-lg: 1.125rem;
   --text-xl: 1.375rem;
   --text-2xl: 1.75rem;
-  --text-3xl: 2.5rem;
+  --text-3xl: 2.125rem;
   --text-4xl: 3.5rem;
 
-  --radius-sign: 1.25rem;
+  --radius-card: 18px;
+  --radius-btn: 10px;
 }
 
+@layer base {
 html {
   color-scheme: light;
-  scroll-padding-top: 5rem;
+  scroll-padding-top: 5.5rem;
 }
 
 body {
-  background: var(--platform);
+  background: var(--ground);
   color: var(--ink);
   font-family: var(--font-sans);
-  line-height: 1.7;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  line-height: 1.6;
 }
 
 h1,
@@ -81,59 +93,29 @@ h3 {
   text-wrap: balance;
 }
 
+a {
+  color: inherit;
+}
+
 :focus-visible {
-  outline: 3px solid var(--sign);
+  outline: 3px solid var(--hl);
   outline-offset: 3px;
   border-radius: 4px;
 }
 
-/* 深色底上的焦點改用月台黃，確保看得見 */
+/* 深色底（遊戲畫面）上的焦點改用亮色，確保看得見 */
 .on-dark :focus-visible,
 .on-dark:focus-visible {
-  outline-color: var(--edge);
+  outline-color: var(--stage-focus);
 }
 
-/* 月台警戒線：頁首下緣的黃色導盲磚帶 */
-.platform-edge {
-  height: 6px;
-  background:
-    repeating-linear-gradient(
-      90deg,
-      transparent 0 10px,
-      rgb(20 23 31 / 0.16) 10px 12px
-    ),
-    var(--edge);
 }
 
-/* 車票卡：在封面與內容的交界上下各剪一個半圓缺口 */
-.ticket {
-  --notch: 9px;
-  --split: 7rem;
-  background: var(--card);
-  border-radius: 14px;
-  -webkit-mask:
-    radial-gradient(circle var(--notch) at var(--split) 0, #0000 97%, #000)
-      top / 100% 51% no-repeat,
-    radial-gradient(circle var(--notch) at var(--split) 100%, #0000 97%, #000)
-      bottom / 100% 51% no-repeat;
-  mask:
-    radial-gradient(circle var(--notch) at var(--split) 0, #0000 97%, #000)
-      top / 100% 51% no-repeat,
-    radial-gradient(circle var(--notch) at var(--split) 100%, #0000 97%, #000)
-      bottom / 100% 51% no-repeat;
-}
-
-.ticket-wrap {
-  filter: drop-shadow(0 1px 0 var(--line)) drop-shadow(0 0 1px var(--line));
-  transition: transform 160ms ease-out;
-}
-
-.ticket-wrap:hover {
-  transform: translateY(-2px);
-}
-
-.ticket-wrap:active {
-  transform: translateY(0);
+@layer components {
+/* 骨架載入 */
+.skeleton {
+  border-radius: 10px;
+  background: linear-gradient(90deg, var(--skeleton-a), var(--skeleton-b), var(--skeleton-a));
 }
 
 /* 主要按鈕的按壓回饋 */
@@ -147,6 +129,8 @@ h3 {
   transform: translateY(1px) scale(0.98);
 }
 
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -157,7 +141,6 @@ h3 {
     scroll-behavior: auto !important;
   }
 
-  .ticket-wrap:hover,
   .press:active {
     transform: none;
   }
@@ -253,7 +236,7 @@ html[data-playing] body > :not([data-game-stage]) {
     width: auto;
     height: min(calc(100dvh - 3.5rem - 2rem), calc((100vw - 8.5rem - 520px) * 4 / 3));
     border-radius: 18px;
-    box-shadow: 0 12px 40px rgb(0 0 0 / 0.5);
+    box-shadow: 0 12px 40px color-mix(in srgb, var(--palette-black) 50%, transparent);
   }
 
   .ps-side {
@@ -279,17 +262,17 @@ html[data-playing] body > :not([data-game-stage]) {
 .ps-rain {
   pointer-events: none;
   background:
-    linear-gradient(rgb(34 48 74 / 0.38), rgb(34 48 74 / 0.22)),
+    linear-gradient(color-mix(in srgb, var(--ps-rain-shade) 38%, transparent), color-mix(in srgb, var(--ps-rain-shade) 22%, transparent)),
     repeating-linear-gradient(
       104deg,
       transparent 0 13px,
-      rgb(214 226 245 / 0.38) 13px 14px,
+      color-mix(in srgb, var(--ps-rain-streak) 38%, transparent) 13px 14px,
       transparent 14px 29px
     ),
     repeating-linear-gradient(
       98deg,
       transparent 0 23px,
-      rgb(214 226 245 / 0.22) 23px 24px,
+      color-mix(in srgb, var(--ps-rain-streak) 22%, transparent) 23px 24px,
       transparent 24px 41px
     );
   background-size:
@@ -317,17 +300,17 @@ html[data-playing] body > :not([data-game-stage]) {
 .ps-focus {
   background: repeating-conic-gradient(
     from 3deg at 71.4% 73.5%,
-    rgb(255 255 255 / 0.6) 0 1.1deg,
+    color-mix(in srgb, var(--stage-text) 60%, transparent) 0 1.1deg,
     transparent 1.1deg 6.5deg
   );
-  -webkit-mask: radial-gradient(circle at 71.4% 73.5%, transparent 0 34%, #000 62%);
-  mask: radial-gradient(circle at 71.4% 73.5%, transparent 0 34%, #000 62%);
+  -webkit-mask: radial-gradient(circle at 71.4% 73.5%, transparent 0 34%, var(--palette-black) 62%);
+  mask: radial-gradient(circle at 71.4% 73.5%, transparent 0 34%, var(--palette-black) 62%);
   opacity: 0;
   animation: ps-focus 0.8s ease-out;
 }
 
 .ps-vignette {
-  background: radial-gradient(circle at 50% 50%, transparent 55%, rgb(204 68 9 / 0.55));
+  background: radial-gradient(circle at 50% 50%, transparent 55%, color-mix(in srgb, var(--ps-orange) 55%, transparent));
   animation: ps-fade-in 0.25s ease-out both;
 }
 
@@ -491,8 +474,8 @@ html[data-playing] body > :not([data-game-stage]) {
 /* ---------- 和尚端湯上塔：遊戲畫面 ---------- */
 
 .mst-stage {
-  background: #cfe2dd;
-  color: #fff;
+  background: var(--monk-sky);
+  color: var(--stage-text);
 }
 
 /* 電腦兩側的山霧背景（F11）：程式畫的遠山加模糊，不載入圖片 */
@@ -500,10 +483,10 @@ html[data-playing] body > :not([data-game-stage]) {
   position: absolute;
   inset: -40px;
   background:
-    radial-gradient(ellipse 60% 40% at 20% 70%, #7d978c 0 45%, transparent 70%),
-    radial-gradient(ellipse 55% 45% at 85% 75%, #6f8a7f 0 40%, transparent 72%),
-    radial-gradient(ellipse 80% 30% at 50% 100%, #4f7357 0 50%, transparent 75%),
-    linear-gradient(#dbe9e4, #cfe2dd 55%, #a9c2b6);
+    radial-gradient(ellipse 60% 40% at 20% 70%, var(--monk-hill-1) 0 45%, transparent 70%),
+    radial-gradient(ellipse 55% 45% at 85% 75%, var(--monk-hill-2) 0 40%, transparent 72%),
+    radial-gradient(ellipse 80% 30% at 50% 100%, var(--monk-hill-3) 0 50%, transparent 75%),
+    linear-gradient(var(--monk-sky-light), var(--monk-sky) 55%, var(--monk-sky-deep));
   filter: blur(18px);
 }
 
@@ -514,7 +497,7 @@ html[data-playing] body > :not([data-game-stage]) {
   container-type: inline-size;
   width: min(100vw, 50dvh);
   height: 100dvh;
-  background: #cfe2dd;
+  background: var(--monk-sky);
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
@@ -530,7 +513,7 @@ html[data-playing] body > :not([data-game-stage]) {
     height: calc(100dvh - 32px);
     width: calc((100dvh - 32px) * 390 / 844);
     border-radius: 22px;
-    box-shadow: 0 18px 50px rgb(31 40 38 / 0.35);
+    box-shadow: 0 18px 50px color-mix(in srgb, var(--monk-shadow) 35%, transparent);
   }
 
   .mst-keys {
@@ -542,7 +525,7 @@ html[data-playing] body > :not([data-game-stage]) {
     gap: 8px;
     padding: 14px 18px;
     border-radius: 16px;
-    background: rgb(35 48 45 / 0.72);
+    background: color-mix(in srgb, var(--monk-ink) 72%, transparent);
     font-size: 14px;
     font-weight: 700;
   }
@@ -553,7 +536,7 @@ html[data-playing] body > :not([data-game-stage]) {
     justify-content: center;
     padding: 2px 8px;
     border-radius: 6px;
-    background: rgb(255 255 255 / 0.18);
+    background: color-mix(in srgb, var(--stage-text) 18%, transparent);
     font-family: inherit;
   }
 }
@@ -568,12 +551,12 @@ html[data-playing] body > :not([data-game-stage]) {
   max-width: calc(100cqw - 32px);
   padding: calc(8 / 390 * 100cqw) calc(16 / 390 * 100cqw);
   border-radius: 999px;
-  background: rgb(244 247 245 / 0.95);
-  color: #23302d;
+  background: color-mix(in srgb, var(--monk-paper) 95%, transparent);
+  color: var(--monk-ink);
   font-size: calc(16 / 390 * 100cqw);
   font-weight: 900;
   text-align: center;
-  box-shadow: 0 4px 14px rgb(31 40 38 / 0.25);
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--monk-shadow) 25%, transparent);
   pointer-events: none;
 }
 
@@ -595,10 +578,10 @@ html[data-playing] body > :not([data-game-stage]) {
 @keyframes mst-flash {
   0%,
   100% {
-    background: rgb(35 48 45 / 0.72);
+    background: color-mix(in srgb, var(--monk-ink) 72%, transparent);
   }
   30% {
-    background: rgb(168 55 44 / 0.95);
+    background: color-mix(in srgb, var(--monk-red) 95%, transparent);
   }
 }
 

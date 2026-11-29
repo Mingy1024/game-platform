@@ -18,11 +18,11 @@ async function copy() {
 </script>
 
 <template>
-  <div class="flex w-full flex-col gap-3 rounded-[14px] bg-edge-tint p-3.5" data-testid="in-app-notice">
+  <div class="flex w-full flex-col gap-3 rounded-[14px] bg-info-tint p-3.5" data-testid="in-app-notice">
     <p class="text-[15px] leading-relaxed">
       <strong>{{ labels.inAppTitle }}</strong>
       <br >
-      <span class="text-muted">{{ labels.inAppHint }}</span>
+      <span class="text-dim">{{ labels.inAppHint }}</span>
     </p>
     <ol class="list-decimal pl-5 text-[15px] leading-relaxed">
       <li>{{ fmt(labels.inAppStep1, { menu: "⋯" }) }}</li>
@@ -32,7 +32,7 @@ async function copy() {
     <button
       type="button"
       aria-live="polite"
-      class="press flex min-h-12 items-center justify-center gap-1.5 rounded-full bg-sign font-bold text-white hover:bg-sign-deep"
+      :class="buttonClass('secondary', 'md', true)"
       @click="copy"
     >
       <Icon :name="copied ? 'check' : 'link'" :size="18" />

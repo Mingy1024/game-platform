@@ -1,0 +1,9 @@
+<!-- 小小卡匣站名標誌。顏色同 tokens.css 的 action（朱紅）與白色；SVG 圖示檔讀不到 CSS 變數，換色時這裡要一起改 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+  <rect width="32" height="32" rx="9" fill="#a93b25"/>
+  <g fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" transform="translate(4 4)">
+    <path d="M4.5 5h13.5l3.5 3.5v7a2 2 0 0 1-2 2h-15a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/>
+    <rect x="6" y="8.5" width="11" height="5.5" rx="1"/>
+    <path d="M7.5 17.5v3M12 17.5v3M16.5 17.5v3"/>
+  </g>
+</svg>

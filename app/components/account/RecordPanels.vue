@@ -48,93 +48,45 @@ const stats = computed(() => [
 </script>
 
 <template>
-  <div class="mt-10 max-w-xl">
-    <section aria-labelledby="bests-title" data-testid="me-bests" class="flex flex-col gap-3 rounded-2xl border border-line bg-card p-5">
-      <h2 id="bests-title" class="flex items-center gap-2 text-xl font-extrabold text-ink">
-        <Icon name="restart" :size="24" class="text-sign" />
-        最佳紀錄
-      </h2>
-      <NuxtLink
+  <section aria-labelledby="bests-title" data-testid="me-bests" class="mt-[26px] md:mt-[34px]">
+    <h2 id="bests-title" class="mb-3.5 flex items-center gap-2 text-xl font-black tracking-[-.3px] md:text-[22px]">
+      <Icon name="trophy" :size="22" class="text-hl" />
+      最佳紀錄
+    </h2>
+    <div v-if="hasAny || escapeHasAny || mineHasAny || monkHasAny" class="grid grid-cols-1 gap-3.5 md:grid-cols-2">
+      <BestRecordCard
         v-if="hasAny"
         to="/games/precise-stop"
+        icon="train"
+        :title="t.preciseStop.title"
+        :stats="stats"
         data-testid="me-bests-precise-stop"
-        class="press flex flex-col gap-2.5 rounded-[14px] bg-platform p-3.5 text-ink"
-      >
-        <span class="flex items-center gap-2.5">
-          <span class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-sign text-white">
-            <Icon name="train" :size="22" />
-          </span>
-          <span class="min-w-0 flex-1 text-lg font-black text-sign">{{ t.preciseStop.title }}</span>
-          <Icon name="right" :size="18" class="text-muted" />
-        </span>
-        <dl class="grid grid-cols-3 gap-1.5">
-          <div v-for="stat in stats" :key="stat.testId" class="min-w-0">
-            <dt class="text-[13px] font-bold text-muted">{{ stat.label }}</dt>
-            <dd :data-testid="stat.testId" class="text-xl font-black tabular-nums">{{ stat.value }}</dd>
-          </div>
-        </dl>
-      </NuxtLink>
-      <NuxtLink
+      />
+      <BestRecordCard
         v-if="escapeHasAny"
         to="/games/office-escape"
+        icon="clock"
+        :title="t.officeEscape.title"
+        :stats="escapeStats"
         data-testid="me-bests-office-escape"
-        class="press flex flex-col gap-2.5 rounded-[14px] bg-platform p-3.5 text-ink"
-      >
-        <span class="flex items-center gap-2.5">
-          <span class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-sign text-white">
-            <Icon name="clock" :size="22" />
-          </span>
-          <span class="min-w-0 flex-1 text-lg font-black text-sign">{{ t.officeEscape.title }}</span>
-          <Icon name="right" :size="18" class="text-muted" />
-        </span>
-        <dl class="grid grid-cols-2 gap-1.5">
-          <div v-for="stat in escapeStats" :key="stat.testId" class="min-w-0">
-            <dt class="text-[13px] font-bold text-muted">{{ stat.label }}</dt>
-            <dd :data-testid="stat.testId" class="text-xl font-black tabular-nums">{{ stat.value }}</dd>
-          </div>
-        </dl>
-      </NuxtLink>
-      <NuxtLink
+      />
+      <BestRecordCard
         v-if="mineHasAny"
         to="/games/mine-descent"
+        icon="down"
+        :title="t.mineDescent.title"
+        :stats="mineStats"
         data-testid="me-bests-mine-descent"
-        class="press flex flex-col gap-2.5 rounded-[14px] bg-platform p-3.5 text-ink"
-      >
-        <span class="flex items-center gap-2.5">
-          <span class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-sign text-white">
-            <Icon name="down" :size="22" />
-          </span>
-          <span class="min-w-0 flex-1 text-lg font-black text-sign">{{ t.mineDescent.title }}</span>
-          <Icon name="right" :size="18" class="text-muted" />
-        </span>
-        <dl class="grid grid-cols-2 gap-1.5">
-          <div v-for="stat in mineStats" :key="stat.testId" class="min-w-0">
-            <dt class="text-[13px] font-bold text-muted">{{ stat.label }}</dt>
-            <dd :data-testid="stat.testId" class="text-xl font-black tabular-nums">{{ stat.value }}</dd>
-          </div>
-        </dl>
-      </NuxtLink>
-      <NuxtLink
+      />
+      <BestRecordCard
         v-if="monkHasAny"
         to="/games/monk-soup-tower"
+        icon="star"
+        :title="t.monkSoupTower.title"
+        :stats="monkStats"
         data-testid="me-bests-monk-soup-tower"
-        class="press flex flex-col gap-2.5 rounded-[14px] bg-platform p-3.5 text-ink"
-      >
-        <span class="flex items-center gap-2.5">
-          <span class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-sign text-white">
-            <Icon name="star" :size="22" />
-          </span>
-          <span class="min-w-0 flex-1 text-lg font-black text-sign">{{ t.monkSoupTower.title }}</span>
-          <Icon name="right" :size="18" class="text-muted" />
-        </span>
-        <dl class="grid grid-cols-2 gap-1.5">
-          <div v-for="stat in monkStats" :key="stat.testId" class="min-w-0">
-            <dt class="text-[13px] font-bold text-muted">{{ stat.label }}</dt>
-            <dd :data-testid="stat.testId" class="text-xl font-black tabular-nums">{{ stat.value }}</dd>
-          </div>
-        </dl>
-      </NuxtLink>
-      <p v-if="!hasAny && !escapeHasAny && !mineHasAny && !monkHasAny" class="text-muted">還沒有紀錄。完成一局之後，每款遊戲的最佳成績會留在這裡。</p>
-    </section>
-  </div>
+      />
+    </div>
+    <Banner v-else tone="info" data-testid="me-bests-empty">還沒有紀錄。完成一局之後，每款遊戲的最佳成績會留在這裡。</Banner>
+  </section>
 </template>

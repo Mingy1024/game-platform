@@ -10,30 +10,30 @@ const links = [
 ] as const;
 
 const dict = useDictionary();
+const note = computed(() =>
+  FLAGS.login ? (FLAGS.leaderboard ? dict.value.footer.deviceNoteGuest : dict.value.footer.deviceNoteLoggedOut) : dict.value.footer.deviceNote,
+);
 </script>
 
 <template>
-  <footer class="on-dark mt-24 bg-sign-deep text-white">
-    <Container class="flex flex-col gap-6 py-10 md:flex-row md:items-start md:justify-between">
-      <div class="max-w-md">
-        <p class="text-lg font-extrabold tracking-wide">{{ dict.brand }}</p>
-        <p class="mt-1 text-white/85">{{ dict.tagline }}</p>
-        <p class="mt-4 text-sm text-white/75">
-          {{ FLAGS.login ? (FLAGS.leaderboard ? dict.footer.deviceNoteGuest : dict.footer.deviceNoteLoggedOut) : dict.footer.deviceNote }}
-        </p>
+  <Container>
+    <footer
+      class="mt-9 flex flex-wrap items-start justify-between gap-4 border-t border-line pb-10 pt-[22px] text-caption text-dim max-md:pb-7"
+    >
+      <div>
+        <p class="text-[15px] font-black text-ink">{{ dict.brand }}</p>
+        <p>{{ dict.tagline }}</p>
+        <p>{{ note }}</p>
       </div>
       <nav :aria-label="dict.footer.label">
-        <ul class="flex flex-wrap gap-x-2 gap-y-1">
+        <ul class="flex flex-wrap gap-x-4 gap-y-1">
           <li v-for="link in links" :key="link.href">
-            <NuxtLink
-              :to="link.href"
-              class="flex min-h-11 items-center rounded-full px-3 font-semibold underline-offset-4 hover:underline"
-            >
+            <NuxtLink :to="link.href" class="inline-flex min-h-11 min-w-11 items-center justify-center hover:text-hl hover:underline">
               {{ dict.footer[link.key] }}
             </NuxtLink>
           </li>
         </ul>
       </nav>
-    </Container>
-  </footer>
+    </footer>
+  </Container>
 </template>

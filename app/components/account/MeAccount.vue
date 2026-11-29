@@ -21,7 +21,7 @@ onBeforeUnmount(() => window.clearTimeout(timer));
 </script>
 
 <template>
-  <div v-if="notice" class="mt-6">
+  <div v-if="notice" class="mt-5">
     <Banner tone="info" closable :close-label="labels.close" @close="notice = null">
       {{ notice === "loggedOut" ? "已經登出了。" : "已經刪除了。" }}
     </Banner>

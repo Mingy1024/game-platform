@@ -21,10 +21,10 @@ const name = computed(() => game.value.text.floorNames[props.floor - 1] ?? "");
       maxWidth: u(340),
       padding: `${u(14)} ${u(30)} ${u(16)}`,
       borderRadius: u(14),
-      background: '#7e2620',
-      color: '#fbefc4',
-      border: `${u(3)} solid #e0a43a`,
-      boxShadow: '0 10px 30px rgba(0,0,0,.3)',
+      background: 'var(--monk-red-press)',
+      color: 'var(--monk-cream)',
+      border: `${u(3)} solid var(--monk-gold)`,
+      boxShadow: '0 10px 30px color-mix(in srgb, var(--palette-black) 30%, transparent)',
       opacity: visible ? 1 : 0,
     }"
   >

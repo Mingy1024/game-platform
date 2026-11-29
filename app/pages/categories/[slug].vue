@@ -18,18 +18,16 @@ usePageMeta(() => ({
 </script>
 
 <template>
-  <Container class="py-6 sm:py-10">
+  <Container class="pb-7 pt-[18px] md:pb-10 md:pt-[26px]">
     <Breadcrumb :items="[{ label: '首頁', href: '/' }, { label: '全部遊戲', href: '/games' }, { label: category.name }]" />
-    <div class="mt-2">
-      <PageHeading :title="`${category.name}遊戲`" :lead="category.intro" />
-    </div>
+    <PageHeading :title="`${category.name}遊戲`" :lead="category.intro" />
 
-    <div class="mt-8">
+    <div class="mt-[22px]">
       <GameGrid :games="games" heading-level="h2" />
     </div>
 
-    <section aria-labelledby="other-categories-title" class="mt-16">
-      <SectionHeading id="other-categories-title" title="其他分類" />
+    <section aria-labelledby="other-categories-title" class="mt-[26px] md:mt-[34px]">
+      <h2 id="other-categories-title" class="mb-3.5 text-xl font-black tracking-[-.3px] md:text-[22px]">其他分類</h2>
       <CategoryNav :categories="getActiveCategories()" :current-slug="category.slug" />
     </section>
   </Container>

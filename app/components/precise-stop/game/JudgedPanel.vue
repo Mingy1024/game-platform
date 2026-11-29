@@ -10,7 +10,7 @@ const game = useGame();
 const text = computed(() => game.value.text);
 const locale = computed(() => game.value.locale);
 const row = { display: "flex", justifyContent: "space-between", gap: u(8) } as const;
-const muted = { color: "#aab3c5" };
+const muted = { color: "var(--stage-label)" };
 
 const view = computed(() => {
   const { snapshot, route } = game.value;
@@ -67,7 +67,7 @@ const view = computed(() => {
         <span :style="{ fontSize: u(view.title.length > 8 ? 26 : 34), fontWeight: 900, lineHeight: 1.1, color: view.color.text }">
           {{ view.title }}
         </span>
-        <span :style="{ fontSize: u(14), fontWeight: 700, color: '#e3e7ec', lineHeight: 1.35 }">{{ view.detail }}</span>
+        <span :style="{ fontSize: u(14), fontWeight: 700, color: 'var(--stage-sub)', lineHeight: 1.35 }">{{ view.detail }}</span>
       </div>
       <div class="flex shrink-0 flex-col items-end">
         <span :style="{ fontSize: u(13), fontWeight: 700, ...muted }">{{ text.judged.stationScore }}</span>
@@ -78,7 +78,7 @@ const view = computed(() => {
     </div>
     <div
       class="flex flex-col tabular-nums"
-      :style="{ borderRadius: u(14), background: '#1b2030', padding: `${u(5)} ${u(14)}`, gap: u(2), fontSize: u(14), fontWeight: 700, lineHeight: 1.35 }"
+      :style="{ borderRadius: u(14), background: 'var(--stage-bar)', padding: `${u(5)} ${u(14)}`, gap: u(2), fontSize: u(14), fontWeight: 700, lineHeight: 1.35 }"
     >
       <div :style="row">
         <span :style="muted">{{ text.judged.stopScore }}</span>
@@ -86,7 +86,7 @@ const view = computed(() => {
       </div>
       <div :style="row">
         <span :style="muted">{{ view.timeLabel }}</span>
-        <span :style="{ color: view.result.penalty > 0 ? '#ff8a57' : undefined }">
+        <span :style="{ color: view.result.penalty > 0 ? 'var(--stage-warn)' : undefined }">
           {{ view.result.penalty > 0 ? `−${formatNumber(view.result.penalty, locale)}` : "±0" }}
         </span>
       </div>
@@ -98,8 +98,8 @@ const view = computed(() => {
     <button
       type="button"
       data-testid="next-button"
-      class="mt-auto cursor-pointer font-black text-white"
-      :style="{ minHeight: u(50), borderRadius: u(18), background: '#cc4409', boxShadow: `0 ${u(5)} 0 #a83606`, fontSize: u(20) }"
+      class="mt-auto cursor-pointer font-black text-stage-text"
+      :style="{ minHeight: u(50), borderRadius: u(18), background: 'var(--stage-primary)', boxShadow: `0 ${u(5)} 0 var(--stage-primary-deep)`, fontSize: u(20) }"
       @click="$emit('next')"
     >
       {{ view.nextLabel }}

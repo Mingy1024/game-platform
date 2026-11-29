@@ -1,13 +1,13 @@
 import type { Dictionary } from "./index";
 
 export const en: Dictionary = {
-  brand: "Little Game Station",
+  brand: "Tiny Cartridge",
   tagline: "No download, no sign-up. Tap and play.",
   description:
-    "Little Game Station is a collection of original mini games you can play right in your browser, on a phone or a computer, with nothing to download or sign up for.",
+    "Tiny Cartridge is a collection of original mini games you can play right in your browser, on a phone or a computer, with nothing to download or sign up for.",
   nav: {
     label: "Main navigation",
-    games: "All games",
+    games: "Games",
     hot: "Popular",
     me: "My records",
     openMenu: "Open menu",
@@ -30,8 +30,7 @@ export const en: Dictionary = {
   },
   actions: {
     play: "Play",
-    allGames: "See all games",
-    backToGames: "Back to all games",
+    gamesArea: "Back to the game list",
     backHome: "Back to home",
   },
   ads: {
@@ -44,12 +43,14 @@ export const en: Dictionary = {
     home: "Home",
   },
   home: {
-    lead: "Mini games for your phone or computer. A round takes a minute or two. Pick one and start.",
+    devices: "Works on phones and computers",
     featured: "Featured",
-    previous: "Previous",
-    next: "Next",
+    featuredArt: "Original mini game cartridges",
     categoriesTitle: "Browse by category",
-    latestTitle: "Latest games",
+    all: "All",
+    allGamesTitle: "All games",
+    categoryGames: "{name} games",
+    noGames: "No games in this category yet.",
     hotTitle: "Popular",
     hotMore: "See the full ranking",
     hotCaption: "Most played games",
@@ -325,6 +326,7 @@ export const en: Dictionary = {
       freeNote: "See who stops closest",
       stopped: "{count} of 5 stops on target",
       newRecord: "New record",
+      points: "pts",
     },
     shared: {
       banner: "A friend scored {score}. Your turn!",
@@ -913,6 +915,7 @@ export const en: Dictionary = {
     card: {
       invite: "Can you carry it more steadily?",
       newRecord: "New record",
+      grade: "Grade {grade}",
       soup: "Soup",
       temp: "Temp",
       time: "Time",

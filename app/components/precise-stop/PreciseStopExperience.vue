@@ -66,14 +66,14 @@ provide(EXPERIENCE, { locale, dict, text, start });
     <StageMessage v-if="failed">
       <div role="alert" data-testid="game-error" class="flex flex-col items-center gap-3">
         <p class="text-xl font-extrabold">{{ text.stage.errorTitle }}</p>
-        <p class="text-[#c9cfd8]">{{ text.stage.errorBody }}</p>
+        <p class="text-[var(--stage-sub)]">{{ text.stage.errorBody }}</p>
         <div class="mt-2 flex flex-wrap justify-center gap-3">
-          <button type="button" class="press min-h-12 cursor-pointer rounded-full bg-express px-8 text-lg font-bold" @click="retry">
+          <button type="button" class="press min-h-13 cursor-pointer rounded-2xl bg-stage-primary px-6 text-[17px] font-black text-stage-text shadow-[0_4px_0_var(--stage-primary-deep)]" @click="retry">
             {{ text.stage.retry }}
           </button>
           <button
             type="button"
-            class="min-h-12 cursor-pointer rounded-full px-6 font-bold ring-2 ring-inset ring-white/60"
+            class="min-h-12 cursor-pointer rounded-full px-6 font-bold ring-2 ring-inset ring-stage-text/60"
             @click="exit(false)"
           >
             {{ text.stage.back }}

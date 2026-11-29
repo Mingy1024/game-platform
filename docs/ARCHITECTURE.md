@@ -13,15 +13,17 @@
 
 ```
 app/                      Nuxt 前端
-  app.vue、error.vue      根元件、404／錯誤頁（「這一站沒有停靠」）
-  assets/css/main.css     Tailwind 入口與全站樣式
-  components/             元件（account/、catalog/、layout/、precise-stop/、office-escape/、mine-descent/…）
+  app.vue、error.vue      根元件、404／錯誤頁（「找不到這張卡匣」）
+  assets/css/tokens.css   全站色彩變數（原色 → 語意色 → 卡匣／狀態／遊戲畫面／各遊戲），換色只改這裡
+  assets/css/main.css     Tailwind 入口：把語意色對應成 class（bg-ground、text-dim…）、基礎樣式、遊戲畫面樣式
+  components/             元件（見下方「共用元件」）
+  utils/button.ts         按鈕外觀（AppButton 與需要 ref 的 <button> 共用）
   composables/            locale、login、seo、store、useMe
   games/precise-stop/     Phaser 場景（scene.ts）、音效（sound.ts）、標籤（labels.ts）、共用（shared.ts）
   games/office-escape/    three.js 場景（scene.ts）、角色庫（characters.ts，設計稿 F1 移植）、音效（sound.ts）、共用（shared.ts）
   games/mine-descent/     Phaser 4 場景（scene.ts）、程式產生的 SVG 美術（art.ts）、音效（sound.ts）、共用（shared.ts）
   games/monk-soup-tower/  three.js 場景（scene.ts）、塔與和尚的程式建模（tower-model.ts）、音效（sound.ts）、共用（shared.ts）
-  layouts/default.vue     車站主題外框
+  layouts/default.vue     頁首、主要內容、頁尾
   middleware/locale-home.global.ts  首頁語言轉址（前端導航）
   pages/                  路由頁面（[locale]/ 是其他語言的前綴版本）
   plugins/                account-sync.client.ts（登入後同步紀錄）、hydrated.client.ts
@@ -55,6 +57,23 @@ public/games/             遊戲素材（precise-stop/、office-escape/、mine-d
 docs/                     文件（acceptance/、dev/、sound/、plans/）
 wrangler.jsonc            Cloudflare 設定（D1、限流、排程、靜態資源）
 ```
+
+
+## 樣式與共用元件（小小卡匣，2026-11-29）
+
+- 顏色：`app/assets/css/tokens.css` 是唯一放色碼的地方。元件只用語意 class（`bg-ground`、`bg-panel`、`text-dim`、`border-line`、`bg-action`、`text-hl`、`bg-stage-bar`…）或 `var(--…)`。半透明用 `color-mix()` 從變數調。
+- 例外：satori 畫的成績圖讀不到 CSS 變數，色碼放在 `lib/theme/palette.ts`，由 `lib/theme/__tests__/palette.test.ts` 檢查和 tokens.css 一致；Phaser／three.js 場景（`app/games/*/scene.ts` 等）是遊戲美術，色碼留在場景程式裡；`public/favicon.svg`、`nuxt.config.ts` 的 theme-color 是靜態值，換色時一起改。
+- 共用元件：
+
+| 資料夾 | 元件 |
+| --- | --- |
+| `layout/` | `SiteHeader`、`HeaderNav`、`LanguageMenu`、`SiteFooter`、`BrandMark`、`Container`、`Breadcrumb`、`PageHeading`、`SectionHeading`、`ProsePage`、`ProseSection` |
+| `ui/` | `AppButton`、`Chip`、`Banner`（ok／error／info）、`StatGrid`、`ConfirmBox`、`ToggleSwitch`、`AdSlot`、`ErrorCartridge`、`PlayCount` |
+| `catalog/` | `GameCartridge`（auto／list／row／cover 卡匣）、`GameGrid`、`FeaturedGame`、`CategoryFilter`、`CategoryNav`、`CatalogBrowser`、`HotTable` |
+| `intro/` | `GameIntroLayout`（介紹頁骨架）、`StartBoard`、`ModeRow`、`BoardStats`、`BoardList`、`DepartButton`、`RecordsShell`、`HowToSteps`、`ScoringTable`、`FaqList`、`SharedBanner` |
+| `rank/` | `RankScopes`、`RankList`、`MyRankRow`、`RankStatus`、`GuestBadge`（四款全站排行共用） |
+| `account/` | `AccountCard`、`BestRecordCard`、`RecordPanels`、`RecordsAccount`、`LoginButton`… |
+| `game/` | `ShareSheet`（分享成績）、`ConsentPrompt`（歐盟上榜詢問）、`PrefSwitch`（音效／音樂開關），四款遊戲共用 |
 
 ## 頁面產生方式
 

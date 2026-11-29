@@ -11,5 +11,5 @@ const parts = computed(() => nickParts(nick, locale));
 </script>
 
 <template>
-  <span data-testid="nick-name"><strong class="font-black">{{ parts.name }}</strong><template v-if="parts.number">{{ " " }}<span :class="`font-bold tabular-nums text-muted ${numberClass}`">{{ parts.number }}</span></template></span>
+  <span data-testid="nick-name"><strong class="font-black">{{ parts.name }}</strong><template v-if="parts.number">{{ " " }}<span :class="`font-bold tabular-nums text-dim ${numberClass}`">{{ parts.number }}</span></template></span>
 </template>

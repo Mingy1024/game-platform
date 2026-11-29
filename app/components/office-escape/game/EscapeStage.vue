@@ -388,7 +388,7 @@ const controls = computed(() => [
 ]);
 const pointsText = computed(() => fmt(props.text.stage.points, { score: formatNumber(total.value, props.locale) }));
 const barButton =
-  "flex min-h-11 min-w-11 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-white/10 px-3 text-sm font-bold hover:bg-white/20";
+  "flex min-h-11 min-w-11 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-stage-text/10 px-3 text-sm font-bold hover:bg-stage-text/20";
 void formatDecimal;
 </script>
 
@@ -401,9 +401,9 @@ void formatDecimal;
       data-testid="game-stage"
       :data-phase="phase"
       :data-reduced-motion="reduced"
-      class="on-dark fixed inset-0 z-50 flex flex-col overflow-hidden bg-canvas text-white"
+      class="on-dark fixed inset-0 z-50 flex flex-col overflow-hidden bg-stage text-stage-text"
     >
-      <div class="flex h-14 shrink-0 items-center gap-2 border-b border-[#222838] bg-[#0b0e14] px-2 md:px-5">
+      <div class="flex h-14 shrink-0 items-center gap-2 border-b border-[var(--stage-top-line)] bg-[var(--stage-top)] px-2 md:px-5">
         <button type="button" :class="barButton" :aria-label="base.stage.back" data-testid="back-button" :disabled="leaving" @click="exit">
           <Icon name="left" :size="18" />
           <span class="hidden md:inline">{{ base.stage.back }}</span>
@@ -412,27 +412,27 @@ void formatDecimal;
         <button type="button" :class="`${barButton} hidden md:flex`" :disabled="phase === 'final'" @click="session.togglePause()">
           <Icon name="pause" :size="18" />
           {{ base.stage.pause }}
-          <kbd class="rounded bg-white/15 px-1.5 text-xs">P</kbd>
+          <kbd class="rounded bg-stage-text/15 px-1.5 text-xs">P</kbd>
         </button>
         <button type="button" :class="barButton" :aria-label="base.stage.restart" @click="restart">
           <Icon name="restart" :size="18" />
           <span class="hidden md:inline">{{ base.stage.restart }}</span>
-          <kbd class="hidden rounded bg-white/15 px-1.5 text-xs md:inline">R</kbd>
+          <kbd class="hidden rounded bg-stage-text/15 px-1.5 text-xs md:inline">R</kbd>
         </button>
         <button v-if="canFullscreen" type="button" :class="barButton" :aria-label="fullscreen ? base.stage.exitFullscreen : base.stage.fullscreen" @click="toggleFullscreen">
           <Icon name="expand" :size="18" />
           <span class="hidden md:inline">{{ fullscreen ? base.stage.exitFullscreen : base.stage.fullscreen }}</span>
-          <kbd class="hidden rounded bg-white/15 px-1.5 text-xs md:inline">F</kbd>
+          <kbd class="hidden rounded bg-stage-text/15 px-1.5 text-xs md:inline">F</kbd>
         </button>
       </div>
 
       <div class="ps-layout min-h-0 flex-1">
-        <section :aria-label="text.stage.controls" class="ps-side ps-side-left rounded-2xl bg-[#1b2030] p-4 text-sm">
+        <section :aria-label="text.stage.controls" class="ps-side ps-side-left rounded-2xl bg-[var(--stage-bar)] p-4 text-sm">
           <h2 class="text-lg font-extrabold">{{ text.stage.controls }}</h2>
           <dl class="mt-2 flex flex-col gap-2">
             <div v-for="[label, value] in controls" :key="label" class="flex justify-between gap-3">
               <dt class="font-bold">{{ label }}</dt>
-              <dd class="text-right text-[#c9cfd8]">{{ value }}</dd>
+              <dd class="text-right text-[var(--stage-sub)]">{{ value }}</dd>
             </div>
           </dl>
         </section>
@@ -489,32 +489,32 @@ void formatDecimal;
             "
           />
 
-          <div v-if="status === 'loading'" class="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-canvas" data-no-brake role="status">
-            <span class="ps-spinner size-10 rounded-full border-4 border-white/20 border-t-edge" />
-            <p class="font-bold text-[#c9cfd8]">{{ text.stage.loading }}</p>
+          <div v-if="status === 'loading'" class="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-stage" data-no-brake role="status">
+            <span class="ps-spinner size-10 rounded-full border-4 border-stage-text/20 border-t-accent" />
+            <p class="font-bold text-[var(--stage-sub)]">{{ text.stage.loading }}</p>
           </div>
-          <div v-if="status === 'error'" class="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-canvas p-6 text-center" data-no-brake role="alert" data-testid="game-error">
+          <div v-if="status === 'error'" class="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-stage p-6 text-center" data-no-brake role="alert" data-testid="game-error">
             <p class="text-xl font-extrabold">{{ base.stage.errorTitle }}</p>
-            <p class="text-[#c9cfd8]">{{ text.stage.noWebgl }} {{ base.stage.errorBody }}</p>
-            <button type="button" class="press mt-2 min-h-12 cursor-pointer rounded-full bg-express px-8 text-lg font-bold text-white" @click="attempt++">
+            <p class="text-[var(--stage-sub)]">{{ text.stage.noWebgl }} {{ base.stage.errorBody }}</p>
+            <button type="button" class="press mt-2 min-h-13 cursor-pointer rounded-2xl bg-stage-primary px-6 text-[17px] font-black text-stage-text shadow-[0_4px_0_var(--stage-primary-deep)]" @click="attempt++">
               {{ base.stage.retry }}
             </button>
           </div>
         </div>
 
-        <section :aria-label="text.stage.controls" class="ps-side ps-side-right rounded-2xl bg-sign-deep p-4 text-sm">
+        <section :aria-label="text.stage.controls" class="ps-side ps-side-right rounded-2xl bg-stage-bar p-4 text-sm">
           <h2 class="text-lg font-extrabold">{{ text.stage.route }}</h2>
           <ol class="mt-2 flex flex-col gap-2">
-            <li v-for="(segment, index) in text.segments" :key="segment.name" :class="`flex flex-col rounded-xl px-3 py-2 ${index === snapshot.segment && phase !== 'final' ? 'bg-sign' : 'bg-white/5'}`">
+            <li v-for="(segment, index) in text.segments" :key="segment.name" :class="`flex flex-col rounded-xl px-3 py-2 ${index === snapshot.segment && phase !== 'final' ? 'bg-stage-primary' : 'bg-stage-text/5'}`">
               <span class="font-extrabold">{{ index + 1 }}{{ "\u3000" }}{{ segment.name }}</span>
-              <span class="text-[#c9cfd8]">{{ segment.hint }}</span>
+              <span class="text-[var(--stage-sub)]">{{ segment.hint }}</span>
             </li>
           </ol>
-          <p class="mt-3 border-t border-white/10 pt-3 font-extrabold tabular-nums text-edge" data-testid="running-total">{{ pointsText }}</p>
+          <p class="mt-3 border-t border-stage-text/10 pt-3 font-extrabold tabular-nums text-stage-accent" data-testid="running-total">{{ pointsText }}</p>
         </section>
 
         <section :aria-label="text.stage.route" class="ps-below flex-col gap-2 px-4 pb-4 pt-3">
-          <p class="text-center text-xs leading-relaxed text-[#aab3c5]">{{ text.stage.touchHint }}</p>
+          <p class="text-center text-xs leading-relaxed text-[var(--stage-label)]">{{ text.stage.touchHint }}</p>
         </section>
       </div>
 
