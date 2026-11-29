@@ -40,8 +40,6 @@ const GRAZE_DX = round6(HIT_DX + HIT.graze);
 const sec = (n: number) => Math.round(n * TICKS_PER_SECOND);
 /** 橫向距離（線寬單位），取到 6 位小數：邊界值（剛好 0.3）不被浮點誤差影響（C2） */
 const lateral = (lane: number, x: number) => Math.round(Math.abs(lane - x) * 1e6) / 1e6;
-/** 沒被耽誤時每一步拉開的主管距離 */
-const CHASE_PER_TICK = CHASE.perSecond / TICKS_PER_SECOND;
 
 export type SimResult = {
   ending: Ending;
@@ -79,8 +77,6 @@ export class Sim {
   chase: number = CHASE.start;
   /** 失誤次數（C9） */
   mistakes = 0;
-  /** 被追近之後還有幾步不會拉開距離 */
-  private regainWait = 0;
   stun: Stun | null = null;
   coffeeLeft = 0;
   headphonesLeft = 0;
@@ -203,19 +199,17 @@ export class Sim {
     this.parts.event += points;
     this.event = null;
     this.out.push(success ? { type: "escape", success, points } : { type: "escape", success, points, reason });
-    if (success) this.addChase(CHASE.escapeWin);
-    else {
+    if (!success) {
       this.mistakes += 1;
       this.startStun("held", DELAY.held);
       this.addChase(-CHASE.escapeFail);
     }
   }
 
-  /** 主管距離加減；歸零就被追上（R2） */
+  /** 主管距離減少（只會因為失誤減少，不會恢復）；歸零就被追上（R2） */
   private addChase(delta: number) {
     const before = this.chase;
     this.chase = Math.max(0, Math.min(CHASE.max, this.chase + delta));
-    if (delta < 0) this.regainWait = sec(CHASE.regainDelay);
     if (delta !== 0 && Math.abs(delta) >= 1) this.out.push({ type: "chase", distance: this.chase, delta: this.chase - before });
     if (this.chase <= 0) this.catchUp();
   }
@@ -256,9 +250,6 @@ export class Sim {
       if (this.stun.left <= 0) this.stun = null;
       return;
     }
-    // 沒被耽誤：主管慢慢落後（每秒 +4，最多 100）；剛被追近的 2 秒內不會拉開
-    if (this.regainWait > 0) this.regainWait -= 1;
-    else if (this.chase < CHASE.max) this.chase = Math.min(CHASE.max, this.chase + CHASE_PER_TICK);
 
     const from = this.z;
     const to = from + this.speed * STEP;
@@ -319,7 +310,6 @@ export class Sim {
         const points = grazePoints(this.grazeStreak);
         this.parts.graze += points;
         this.out.push({ type: "graze", streak: this.grazeStreak, points });
-        this.addChase(CHASE.graze);
       }
     }
     for (const item of this.run.items) {

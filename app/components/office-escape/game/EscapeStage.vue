@@ -61,6 +61,8 @@ const fullscreen = ref(false);
 const popups = ref<Popup[]>([]);
 /** 滑動脫身滑錯的次數（每次加一，箭頭抖一下） */
 const missId = ref(0);
+/** 搭電梯到大廳的轉場播放中（段落介紹等轉場結束才出現） */
+const riding = ref(false);
 const reduced = useMediaQuery("(prefers-reduced-motion: reduce)");
 // 減少動態效果：突發事件不放慢（session 只改世界速度，限時照算）
 watch([session, reduced], ([current, value]) => (current.reduceMotion = value), { immediate: true });
@@ -236,13 +238,18 @@ watch(
           if (event.delta < 0 && event.distance < 35 && event.distance - event.delta >= 35) popup(t.warn, "bad");
         } else if (event.type === "segment" && event.index < 3) {
           sound.play("ui-click.mp3");
+          // 電梯廳走完＝擠進電梯：播搭電梯下樓的轉場
+          if (event.index === 2) riding.value = true;
         } else if (event.type === "finish") {
           sound.play("door-spin.mp3");
         } else {
           const name = soundFor(event as SimEvent);
           if (name) sound.play(name);
         }
-        if (event.type === "restart") popups.value = [];
+        if (event.type === "restart") {
+          popups.value = [];
+          riding.value = false;
+        }
         if (event.type === "final") {
           const result = event.result;
           sound.play(endingSound(result.ending, result.hidden));
@@ -271,6 +278,7 @@ function again() {
   outcome.value = null;
   sharing.value = false;
   popups.value = [];
+  riding.value = false;
   sound.cancelScheduled();
   session.value = new GameSession(randomSeed());
 }
@@ -303,7 +311,7 @@ function onKeyDown(event: KeyboardEvent) {
     current.swipe(DIR_KEYS[event.key]);
     return;
   }
-  if (state.phase === "briefing" && !state.paused && (event.key === "Enter" || event.key === " ")) {
+  if (state.phase === "briefing" && !state.paused && !riding.value && (event.key === "Enter" || event.key === " ")) {
     if (!onButton) {
       event.preventDefault();
       current.depart();
@@ -479,7 +487,8 @@ void formatDecimal;
 
           <EscapeHud v-if="(phase === 'running' || phase === 'briefing' || phase === 'finishing') && status === 'ready'" :popups="popups" :labels="base.stage" @pause="session.pause()" />
           <EscapeEvent v-if="hasEvent && phase === 'running'" :anchor="speaker" :miss-id="missId" />
-          <EscapeBriefing v-if="phase === 'briefing' && status === 'ready' && !paused" @depart="session.depart()" />
+          <EscapeBriefing v-if="phase === 'briefing' && status === 'ready' && !paused && !riding" @depart="session.depart()" />
+          <EscapeElevator v-if="riding" :reduced="reduced" @arrive="sound.play('chime.mp3')" @done="riding = false" />
           <EscapeFinal
             v-if="phase === 'final'"
             :outcome="outcome"

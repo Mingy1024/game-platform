@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { CHASE, FX, LANE_WIDTH_M, TICKS_PER_SECOND } from "@/lib/games/office-escape/config";
+import { CHASE, ELEVATOR_RIDE, FX, LANE_WIDTH_M, TICKS_PER_SECOND } from "@/lib/games/office-escape/config";
 import { DOOR_STEP_SECONDS, ELEVATOR_DEPTH, JUMPABLE, LAYOUT, MOVING, SLIDEABLE, gazeLane, obstacleAt, openDoorLane, type LinePool, type Obstacle } from "@/lib/games/office-escape/route";
 import type { GameSession } from "@/lib/games/office-escape/session";
 import type { SimEvent } from "@/lib/games/office-escape/sim";
@@ -368,6 +368,8 @@ export function createScene(options: SceneOptions): SceneHandle {
       ] as const)
         add(box(x1 - x0, H, 0.2, wood), (x0 + x1) / 2, H / 2, face);
       add(box(9.4, H - DOOR_H, 0.2, wood), 0, (H + DOOR_H) / 2, face);
+      // 前面那面牆一路蓋到天花板：從電梯廳看不到電梯後面
+      if (face === 0) add(box(9.4, 6.4 - H, 0.2, wood), 0, (6.4 + H) / 2, face);
     }
     add(box(9.4, 0.12, ELEVATOR_DEPTH + 0.2, 0x8a5a30), 0, H + 0.06, ELEVATOR_DEPTH / 2);
     // 車廂之間的隔牆、車廂內部（米色、有燈，看起來是亮的）
@@ -451,7 +453,7 @@ export function createScene(options: SceneOptions): SceneHandle {
         else drawFloor(car, car.lane === openLane && !inside ? "12" : resting[car.lane + 1], false);
       }
       // 鏡頭快要越過電梯時收起來
-      root.visible = camera.position.z < door.z - 0.8;
+      root.visible = camera.position.z < door.z - 0.8 && !afterElevator();
     };
     return actor;
   }
@@ -700,6 +702,10 @@ export function createScene(options: SceneOptions): SceneHandle {
   let last = 0;
   let time = 0;
   let finishAt = -1;
+  /** 進到大廳那段的時間（主角在電梯車廂裡）；-1：還沒到 */
+  let elevatorAt = -1;
+  /** 搭電梯的轉場門已經關上：只畫大廳，電梯廳和電梯不再出現 */
+  const afterElevator = () => elevatorAt >= 0 && time - elevatorAt >= ELEVATOR_RIDE.close;
   /** 沒擠上電梯、正在等下一班或剛等完（自己那部要開著讓主角走進去） */
   let doorRetry = false;
   /** 穿過旋轉門走哪一側（0：還沒進引導區） */
@@ -840,7 +846,9 @@ export function createScene(options: SceneOptions): SceneHandle {
     runnerAt.z = z;
     sync(z);
 
-    environment.update(z, segment);
+    // 進到大廳那段（主角在電梯車廂裡）後，等轉場的電梯門關上才切換場景
+    if (sim.segment >= 3 && elevatorAt < 0) elevatorAt = time;
+    environment.update(z, segment, afterElevator());
 
     // 主角
     const vx = dt > 0 ? (x - lastX) / dt : 0;
@@ -1009,6 +1017,7 @@ export function createScene(options: SceneOptions): SceneHandle {
     caughtAt = -1;
     doorSide = 0;
     doorRetry = false;
+    elevatorAt = -1;
     if (confetti) {
       scene.remove(confetti);
       confetti.geometry.dispose();

@@ -419,12 +419,12 @@ export const pt: Dictionary = {
         { label: "Saída no horário", value: "Depois das 18:01:00 ×1.5" },
         { label: "Hora extra", value: "Pego pelo chefe ×1.0" },
       ],
-      note: "Batidas deixam o chefe mais perto: caixa ou carrinho −25, segurado por um colega −30, perdeu o elevador −35, fuga falhou −30. Cada segundo sem bater te afasta 4. Chegou a 0, você foi pego.",
+      note: "Batidas deixam o chefe mais perto: caixa ou carrinho −25, segurado por um colega −30, perdeu o elevador −35, fuga falhou −30. A distância não volta; chegou a 0, você foi pego.",
     },
     faq: {
       title: "Perguntas frequentes",
       items: [
-        { question: "Bater em algo faz eu perder?", answer: "Cada batida deixa o chefe mais perto. Umas 4 batidas seguidas e ele te pega, e aí é hora extra. Fique um tempo sem bater e o chefe vai ficando para trás." },
+        { question: "Bater em algo faz eu perder?", answer: "Cada batida deixa o chefe mais perto e a distância não volta: bata em 4 caixas e ele te pega, e aí é hora extra." },
         { question: "O percurso é sempre o mesmo?", answer: "Os obstáculos e eventos ficam sempre nos mesmos lugares, então dá para decorar o caminho. O que muda a cada partida: as falas, as setas da fuga e a faixa onde os itens aparecem." },
         { question: "Minha pontuação fica pública?", answer: "No ranking aparecem só um apelido aleatório e os pontos. A imagem e o link do resultado têm apenas aquela partida." },
         { question: "Posso pausar?", answer: "Pode. Toque no botão de pausa ou aperte P. O jogo também pausa ao trocar de aba." },
@@ -460,6 +460,7 @@ export const pt: Dictionary = {
       chaseAria: "Distância do chefe {value}",
       warn: "O chefe está chegando!",
       caught: "O chefe te pegou!",
+      elevatorRide: "Descendo de elevador até o saguão",
     },
     briefing: {
       heading: "Atenção neste trecho",

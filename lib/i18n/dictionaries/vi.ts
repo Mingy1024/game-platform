@@ -418,12 +418,12 @@ export const vi: Dictionary = {
         { label: "Tan ca đúng giờ", value: "Sau 18:01:00 ×1.5" },
         { label: "Tăng ca", value: "Bị sếp bắt ×1.0" },
       ],
-      note: "Va chạm khiến sếp lại gần: thùng giấy hoặc xe đẩy −25, bị đồng nghiệp giữ lại −30, lỡ thang máy −35, thoát thân thất bại −30. Mỗi giây không va chạm bạn bỏ xa thêm 4. Về 0 là bị bắt.",
+      note: "Va chạm khiến sếp lại gần: thùng giấy hoặc xe đẩy −25, bị đồng nghiệp giữ lại −30, lỡ thang máy −35, thoát thân thất bại −30. Khoảng cách không hồi lại, về 0 là bị bắt.",
     },
     faq: {
       title: "Câu hỏi thường gặp",
       items: [
-        { question: "Va vào đồ vật có thua không?", answer: "Mỗi lần va chạm sếp lại gần hơn. Va khoảng 4 lần liên tiếp trong thời gian ngắn là bị bắt và phải tăng ca. Một lúc không va chạm thì sếp sẽ tụt lại phía sau." },
+        { question: "Va vào đồ vật có thua không?", answer: "Mỗi lần va chạm sếp lại gần hơn và khoảng cách không hồi lại: va vào thùng giấy 4 lần là bị bắt và phải tăng ca." },
         { question: "Lộ trình mỗi lần có giống nhau không?", answer: "Chướng ngại vật và sự kiện luôn ở cùng chỗ nên bạn có thể học thuộc đường. Mỗi lượt chỉ khác câu thoại, mũi tên thoát thân và làn xuất hiện vật phẩm." },
         { question: "Điểm của tôi có công khai không?", answer: "Trên bảng xếp hạng chỉ hiện biệt danh ngẫu nhiên và điểm. Ảnh thành tích và liên kết chỉ có kết quả của ván đó." },
         { question: "Có thể tạm dừng giữa chừng không?", answer: "Có. Bấm nút tạm dừng hoặc phím P. Trò chơi cũng tự tạm dừng khi bạn chuyển tab." },
@@ -459,6 +459,7 @@ export const vi: Dictionary = {
       chaseAria: "Khoảng cách với sếp {value}",
       warn: "Sếp sắp đuổi kịp!",
       caught: "Bị sếp bắt rồi!",
+      elevatorRide: "Đi thang máy xuống sảnh",
     },
     briefing: {
       heading: "Chú ý ở chặng này",

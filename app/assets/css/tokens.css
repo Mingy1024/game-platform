@@ -287,6 +287,8 @@
   --office-alert: #ff5a3d;
   --office-blue: var(--ps-navy);
   --office-skin: #f0c39c; /* 主管距離條上的主管頭像 */
+  --office-steel: #c9ced6; /* 搭電梯轉場的不鏽鋼門 */
+  --office-steel-deep: #8d949e;
 
   /* ===== 12. 遊戲共用的其他半透明基色 ===== */
 

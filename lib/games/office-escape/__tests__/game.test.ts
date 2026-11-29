@@ -215,14 +215,15 @@ describe("B9 B11 B12 專案經理視線與滑動脫身", () => {
     expect(sim.dnd).toBe(false);
     expect(sim.calledByBoss).toBe(false);
   });
-  it("B12 脫身成功 +300、主管距離 +10；超時失敗：0 分、被拉住 1.5 秒、主管距離 −30；時鐘都不跳（C4）", () => {
+  it("B12 脫身成功 +300（主管距離不變）；超時失敗：0 分、被拉住 1.5 秒、主管距離 −30；時鐘都不跳（C4）", () => {
     const ok = intoGaze().sim;
     ok.step();
     ok.chase = 50;
     const before = ok.tick;
     escape(ok);
     expect(ok.parts.event).toBe(300);
-    expect(ok.chase).toBe(60);
+    // 主管距離不會恢復（2026-11-30）
+    expect(ok.chase).toBe(50);
     expect(ok.tick).toBe(before);
     expect(ok.stun).toBeNull();
 
@@ -529,15 +530,17 @@ describe("B16 D7 第 4 段與讀卡機", () => {
 });
 
 describe("R 2026-11-29 改版：主管追趕、滑行、會動的障礙", () => {
-  it("R2 主管距離：開局 100，沒被耽誤時每秒 +4、最多 100；擦身 +3", () => {
+  it("R2 主管距離：開局 100，只會因為失誤減少，跑多久都不會恢復（2026-11-30）", () => {
     const sim = new Sim(rollRun(1));
     expect(sim.chase).toBe(CHASE.start);
     sim.chase = 50;
-    for (let i = 0; i < sec(1); i++) sim.step();
-    expect(sim.chase).toBeCloseTo(54, 5);
-    sim.chase = 99.99;
-    for (let i = 0; i < sec(1); i++) sim.step();
-    expect(sim.chase).toBe(100);
+    // 用自動駕駛跑 5 秒（不會撞到東西）
+    for (let i = 0; i < sec(5); i++) {
+      applyAction(sim, autopilotAction(sim));
+      sim.step();
+    }
+    expect(sim.mistakes).toBe(0);
+    expect(sim.chase).toBe(50);
   });
   it("R2 主管距離歸零立刻被追上：加班結局，顯示離大門還有幾公尺", () => {
     const o = firstOf("chatter");
@@ -565,12 +568,10 @@ describe("R 2026-11-29 改版：主管追趕、滑行、會動的障礙", () => 
     }
     return sim;
   }
-  it("R3 兩秒內連撞 4 次一定被追上（被追近後 2 秒內不會拉開）；每次隔 10 秒以上撞 10 次也不會", () => {
-    expect(bumps(3, 2).caught).toBe(false);
-    expect(bumps(4, 2).caught).toBe(true);
+  it("R3 撞到 4 次紙箱一定被追上，不管中間隔多久（距離不會恢復）；撞 3 次還不會", () => {
+    expect(bumps(3, 10).caught).toBe(false);
     expect(bumps(4, 1).caught).toBe(true);
-    expect(bumps(10, 10).caught).toBe(false);
-    expect(CHASE.regainDelay).toBe(2);
+    expect(bumps(4, 10).caught).toBe(true);
   });
   it("R4 滑行 0.6 秒；滑行中不能換線或跳，跳躍中不能滑；換線途中按滑行，換完線馬上滑", () => {
     const sim = new Sim(rollRun(1));

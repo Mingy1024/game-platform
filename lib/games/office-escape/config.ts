@@ -59,7 +59,7 @@ export const STOP_BEFORE_M = 0.7;
  */
 export const EVENT = { slowFactor: 0.2, introSeconds: 1, limitSeconds: 2.5, missPenaltySeconds: 0.5, arrows: [2, 3, 4] } as const;
 
-/** 主管從後面追（R2）：距離 0–100，歸零＝被追上＝加班結局 */
+/** 主管從後面追（R2）：距離 0–100，只會因為失誤減少、不會恢復（2026-11-30 依試玩回饋改），歸零＝被追上＝加班結局 */
 export const CHASE = {
   start: 100,
   max: 100,
@@ -67,12 +67,6 @@ export const CHASE = {
   held: 30,
   door: 35,
   escapeFail: 30,
-  escapeWin: 10,
-  /** 沒撞到（沒被耽誤）時每秒拉開多少 */
-  perSecond: 4,
-  /** 被追近之後幾秒內不會拉開（兩秒內連撞 4 次一定被追上，R3） */
-  regainDelay: 2,
-  graze: 3,
   /** 低於這個值：畫面邊緣泛紅、主管出現在畫面下緣、叮咚警示（F4、M7） */
   warnBelow: 35,
   /** 衝出大門時剩下的距離 × 這個分數（C7） */
@@ -117,6 +111,9 @@ export const SEGMENT_LENGTH_RATIO = 0.7;
 
 /** 障礙密度：每幾秒一組（第 1 段 2 秒、第 4 段 1.2 秒，B14） */
 export const ROW_INTERVAL_SECONDS = [2, 1.8, 1.5, 1.2] as const;
+
+/** 搭電梯到大廳的轉場（秒）：電梯門關上、樓層倒數下樓、門打開（2026-11-30 依試玩回饋新增） */
+export const ELEVATOR_RIDE = { close: 0.45, ride: 1.3, open: 0.45 } as const;
 
 /** 特效粒子上限（G7） */
 export const FX = { maxParticles: 60 } as const;

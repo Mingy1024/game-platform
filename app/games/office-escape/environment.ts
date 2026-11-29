@@ -271,7 +271,8 @@ function glowTexture() {
 
 export type Environment = {
   /** 每一格呼叫：只顯示鏡頭附近的段落；窗外景色跟著鏡頭走 */
-  update(z: number, segment: number): void;
+  /** afterElevator：搭電梯的轉場門已經關上（之後只畫大廳，電梯廳不再出現；之前大廳完全不畫，從電梯廳看不到） */
+  update(z: number, segment: number, afterElevator: boolean): void;
   dispose(): void;
 };
 
@@ -389,7 +390,8 @@ export function buildEnvironment(scene: THREE.Scene, layout: Layout): Environmen
     scene.add(group);
     const kit = new Kit();
     // 前後各多延伸一點，接縫不露出黑色
-    const z0 = index === 0 ? start - 20 : start;
+    // 第 1 段往前多延伸（開場鏡頭在主角後面）；大廳往前延伸 8 公尺：搭完電梯切換場景後鏡頭底下也是大廳
+    const z0 = index === 0 ? start - 20 : index === 3 ? start - 8 : start;
     const z1 = index === 3 ? start + length : start + length;
     const len = z1 - z0;
     const mid = (z0 + z1) / 2;
@@ -586,11 +588,13 @@ export function buildEnvironment(scene: THREE.Scene, layout: Layout): Environmen
   layout.segments.forEach((segment, index) => makeSegment(index, segment.start, segment.length));
 
   return {
-    update(z, segment) {
-      // 只畫鏡頭附近看得到的段落（鏡頭在主角後 7.4 公尺，霧在 90 公尺外完全遮住）
+    update(z, segment, afterElevator) {
+      // 只畫鏡頭附近看得到的段落（鏡頭在主角後 7.4 公尺，霧在 90 公尺外完全遮住）。
+      // 電梯廳和大廳之間是搭電梯換樓層：轉場門關上前完全不畫大廳，關上後不再畫電梯廳
       groups.forEach((group, index) => {
         const { start, length } = layout.segments[index];
-        group.visible = start - 2 < z + 90 && start + length + (index === 3 ? 40 : 0) > z - 12;
+        const near = start - 8 < z + 90 && start + length + (index === 3 ? 40 : 0) > z - 12;
+        group.visible = near && (index === 3 ? afterElevator : index === 2 ? !afterElevator : true);
       });
       // 窗外的天空跟著鏡頭走（很遠的景色看起來不動）
       for (const sky of outsides) sky.position.z = z + 20;

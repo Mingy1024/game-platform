@@ -418,12 +418,12 @@ export const en: Dictionary = {
         { label: "On-time exit", value: "After 18:01:00 ×1.5" },
         { label: "Overtime", value: "Caught by the boss ×1.0" },
       ],
-      note: "Bumping into things lets your boss close in: box or cart −25, held by a coworker −30, missed the elevator −35, failed escape −30. You pull away by 4 every second you stay clean. At 0, you're caught.",
+      note: "Bumping into things lets your boss close in: box or cart −25, held by a coworker −30, missed the elevator −35, failed escape −30. The gap never grows back; at 0, you're caught.",
     },
     faq: {
       title: "FAQ",
       items: [
-        { question: "Do I fail if I hit something?", answer: "Each bump lets your boss close in. About 4 bumps in quick succession and you're caught, which means overtime. Stay clean for a while and the boss falls behind." },
+        { question: "Do I fail if I hit something?", answer: "Each bump lets your boss close in, and the gap never grows back: hit 4 boxes and you're caught, which means overtime." },
         { question: "Is the route the same every time?", answer: "Obstacles and events are always in the same places, so you can learn the route. What changes each run: the lines, the escape arrows and which lane the items appear in." },
         { question: "Are my scores public?", answer: "On the leaderboard only a random nickname and your score show. The score card and link contain just this run." },
         { question: "Can I pause?", answer: "Yes — press the pause button or P. The game also pauses when you switch tabs." },
@@ -459,6 +459,7 @@ export const en: Dictionary = {
       chaseAria: "Boss distance {value}",
       warn: "The boss is closing in!",
       caught: "Your boss caught you!",
+      elevatorRide: "Taking the elevator down to the lobby",
     },
     briefing: {
       heading: "Watch out in this section",
