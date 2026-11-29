@@ -3,7 +3,6 @@ import { expect, hydratedPage, randomIp, test, type Browser, type BrowserContext
 /**
  * 下班逃離辦公室（驗收清單 docs/acceptance/office-escape.md）。
  * 遊戲掛勾（只在開發版）：window.__officeEscape.session、window.__officeEscapeSound。
- * 音檔還沒交來之前載入會 404，主控台那幾則不算錯誤（等音檔放進 public 後可以拿掉 watchConsole 裡的過濾）。
  */
 const GAME = "/games/office-escape";
 const ORIGIN = "http://localhost:3000";
@@ -51,7 +50,6 @@ function watchConsole(page: Page): string[] {
     if (!["error", "warning"].includes(message.type())) return;
     const text = message.text();
     if (text.includes("GL Driver Message")) return;
-    if (/office-escape\/0\.1\.0\/(sfx|music)\//.test(text)) return;
     problems.push(`${message.type()}: ${text}`);
   });
   page.on("pageerror", (error) => problems.push(`pageerror: ${String(error)}`));

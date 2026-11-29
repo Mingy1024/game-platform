@@ -49,3 +49,18 @@
 ## 音量
 
 不用自己調音量平衡，我會在程式裡統一。只要每個檔案本身沒有破音、峰值不要頂到 0 dB 就好。
+
+## 生成紀錄（2026-11-29）
+
+用本機的 Stable Audio 3 生成（steps 8、cfg 1.0），腳本在 `C:\Users\user\Documents\Codex\2026-11-16\bj\outputs\StableAudio3`：
+
+- `gen_office_escape.py`：23 種音效各 3 版（seed 11、22、33），結果放 `outputs\office-escape\<名稱>-<版本>.wav`（32 kHz 單聲道）。短音效先生 3 秒再裁；奔跑腳步取中段 3 秒、頭尾 0.5 秒交叉淡化。
+- `gen_office_escape_bgm.py`：5 首背景音樂（Small-Music，32 小節、首尾 2 秒交叉淡化），結果放 `outputs\office-escape-bgm\`：下班衝刺（funk-dash，124 BPM、62 秒）、躲主管（108 BPM、71 秒）、搶電梯（132 BPM、58 秒）、準時下班（118 BPM、65 秒）、倒數追逐（140 BPM、55 秒）。選用的下班衝刺是 124 BPM，比上面表格原本寫的 140 慢，提示詞全文在 `bgm.json`。
+- 選片頁：https://claude.ai/artifact/SBZA3Bn715buNyFsmEAHGP（選擇存在頁面資料庫 `picks/<名稱>`，背景音樂是 `picks/bgm`）。這一輪沒有要重生的。
+- 選片結果（`outputs\office-escape\picks.json`）：
+  - 第 1 版：奔跑腳步、咖啡、點名廣播、破紀錄、分數跑動、按鈕
+  - 第 2 版：擦身閃避、撞到、耳機、勿擾模式、答錯、衝出旋轉門、嗶卡、四種結局
+  - 第 3 版：換線、跳、落地、時鐘快轉、事件出現、答對
+  - 背景音樂選「下班衝刺」（funk-dash）。
+- 匯出腳本：`export_office_escape.py`（音效）、`export_office_escape_bgm.py`（背景音樂）。奔跑腳步保留 WAV 16-bit 單聲道（MP3 編碼會在頭尾補靜音，循環時會有空隙），其餘轉單聲道 MP3（compression level 0.7）。
+- 檔案大小：音效合計 505.0 KB（run-loop.wav 187.5 KB，22 個 MP3 共 317.5 KB）；背景音樂 `music/bgm.mp3` 484.3 KB（單聲道、約 64 kbps，compression level 0.86）。都在驗收 M13 的上限內。

@@ -2,6 +2,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { getGameBySlug } from "@/lib/catalog/catalog";
+import { SOUND_FILES } from "@/lib/games/office-escape/sound-mix";
 
 /** 範圍與資產的檢查（A、H、L、Q 組）：讀原始碼與檔案，不跑遊戲 */
 const root = process.cwd();
@@ -58,11 +59,12 @@ describe("H1 H3 美術資產", () => {
     const size = ["bg-office.webp", "bg-corridor.webp", "bg-elevator.webp", "bg-lobby.webp"].reduce((sum, name) => sum + statSync(join(root, dir, name)).size, 0);
     expect(size).toBeLessThan(700 * 1024);
   });
-  it("M13 音檔（交檔後）：音效合計不超過 600 KB、背景音樂不超過 1 MB；還沒交檔時略過", () => {
+  it("M13 音檔：程式要的音效都在，合計不超過 600 KB；背景音樂不超過 1 MB", () => {
     const sfx = join(root, dir, "sfx");
     const music = join(root, dir, "music/bgm.mp3");
-    if (existsSync(sfx)) expect(readdirSync(sfx).reduce((sum, name) => sum + statSync(join(sfx, name)).size, 0)).toBeLessThan(600 * 1024);
-    if (existsSync(music)) expect(statSync(music).size).toBeLessThan(1024 * 1024);
+    expect(readdirSync(sfx).sort()).toEqual([...SOUND_FILES].sort());
+    expect(readdirSync(sfx).reduce((sum, name) => sum + statSync(join(sfx, name)).size, 0)).toBeLessThan(600 * 1024);
+    expect(statSync(music).size).toBeLessThan(1024 * 1024);
   });
 });
 
