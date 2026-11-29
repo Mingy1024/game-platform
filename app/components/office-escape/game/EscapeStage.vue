@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { SceneHandle } from "~/games/office-escape/scene";
-import { GAME, type GameContext, type GameText } from "~/games/office-escape/shared";
+import { GAME, preloadElevatorArt, type GameContext, type GameText } from "~/games/office-escape/shared";
 import { OfficeSound } from "~/games/office-escape/sound";
 import type { Popup } from "./EscapeHud.vue";
 import { recordRun } from "@/lib/games/office-escape/records-store";
@@ -123,6 +123,7 @@ const hasGameEntry = () => Boolean((window.history.state as Record<string, unkno
 let historyEntry: Promise<unknown> = Promise.resolve();
 onMounted(() => {
   document.documentElement.dataset.playing = "1";
+  preloadElevatorArt();
   if (!hasGameEntry()) {
     historyEntry = router
       .push({ path: pageRoute.path, query: pageRoute.query, hash: pageRoute.hash, state: { [HISTORY_FLAG]: true }, force: true })
@@ -488,7 +489,7 @@ void formatDecimal;
           <EscapeHud v-if="(phase === 'running' || phase === 'briefing' || phase === 'finishing') && status === 'ready'" :popups="popups" :labels="base.stage" @pause="session.pause()" />
           <EscapeEvent v-if="hasEvent && phase === 'running'" :anchor="speaker" :miss-id="missId" />
           <EscapeBriefing v-if="phase === 'briefing' && status === 'ready' && !paused && !riding" @depart="session.depart()" />
-          <EscapeElevator v-if="riding" :reduced="reduced" @arrive="sound.play('chime.mp3')" @done="riding = false" />
+          <EscapeElevator v-if="riding" :reduced="reduced" :paused="paused" @arrive="sound.play('chime.mp3')" @done="riding = false" />
           <EscapeFinal
             v-if="phase === 'final'"
             :outcome="outcome"

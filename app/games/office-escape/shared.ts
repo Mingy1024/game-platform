@@ -41,3 +41,18 @@ export function useGame() {
   if (!value) throw new Error("useGame 必須用在 <EscapeStage> 裡面");
   return value;
 }
+
+/** 搭電梯轉場的圖（Codex 生成：車廂內部、門口已去背；一片不鏽鋼門板，右門左右翻轉） */
+export const ELEVATOR_ART = {
+  car: "/games/office-escape/0.1.0/elevator-car.webp",
+  door: "/games/office-escape/0.1.0/elevator-door.webp",
+} as const;
+
+/** 先把轉場圖載好，擠進電梯時不會閃白 */
+export function preloadElevatorArt(): void {
+  for (const src of Object.values(ELEVATOR_ART)) {
+    const image = new Image();
+    image.decoding = "async";
+    image.src = src;
+  }
+}

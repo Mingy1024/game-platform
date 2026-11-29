@@ -113,7 +113,7 @@ export const SEGMENT_LENGTH_RATIO = 0.7;
 export const ROW_INTERVAL_SECONDS = [2, 1.8, 1.5, 1.2] as const;
 
 /** 搭電梯到大廳的轉場（秒）：電梯門關上、樓層倒數下樓、門打開（2026-11-30 依試玩回饋新增） */
-export const ELEVATOR_RIDE = { close: 0.45, ride: 1.3, open: 0.45 } as const;
+export const ELEVATOR_RIDE = { close: 0.6, ride: 1.4, open: 0.6 } as const;
 
 /** 特效粒子上限（G7） */
 export const FX = { maxParticles: 60 } as const;

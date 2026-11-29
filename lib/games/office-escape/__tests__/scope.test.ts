@@ -47,10 +47,10 @@ describe("H1 H3 美術資產", () => {
     const manifest = getGameBySlug("office-escape")!;
     for (const file of [manifest.cover, manifest.hero]) expect(existsSync(join(root, "public", file)), file).toBe(true);
     const sources = gameFiles.map(read).join("\n");
-    const referenced = [...sources.matchAll(/(bg-[a-z]+\.webp|hero\.webp|cover\.webp)/g)].map((match) => match[1]);
+    const referenced = [...sources.matchAll(/(bg-[a-z]+\.webp|elevator-[a-z]+\.webp|hero\.webp|cover\.webp)/g)].map((match) => match[1]);
     for (const name of new Set(referenced)) expect(existsSync(join(root, dir, name)), name).toBe(true);
     const files = readdirSync(join(root, dir)).filter((name) => !["sfx", "music"].includes(name));
-    expect(files.sort()).toEqual(["bg-corridor.webp", "bg-elevator.webp", "bg-lobby.webp", "bg-office.webp", "cover.webp", "hero.webp"]);
+    expect(files.sort()).toEqual(["bg-corridor.webp", "bg-elevator.webp", "bg-lobby.webp", "bg-office.webp", "cover.webp", "elevator-car.webp", "elevator-door.webp", "hero.webp"]);
     for (const name of files) expect(name).toMatch(/\.webp$/);
     // 沒有任何地方引用月台背景、結局插圖、2D 角色圖
     expect(sources).not.toMatch(/bg-platform\.webp|key-visual|end-(ontime|overtime|hidden)\.webp|(runner|npc)-[a-z-]+\.png/);
