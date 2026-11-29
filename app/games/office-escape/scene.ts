@@ -39,14 +39,18 @@ export type SceneOptions = {
 
 const wx = (lane: number) => -lane * LANE_WIDTH_M;
 
+/** 回收一個物件自己的幾何與材質：描邊等共用材質（userData.shared）留給其他物件繼續用，同一個幾何只釋放一次 */
 function dispose(object: THREE.Object3D) {
+  const geometries = new Set<THREE.BufferGeometry>();
+  const materials = new Set<THREE.Material>();
   object.traverse((child) => {
     const mesh = child as THREE.Mesh;
-    if (mesh.geometry) mesh.geometry.dispose();
+    if (mesh.geometry) geometries.add(mesh.geometry);
     const material = mesh.material as THREE.Material | THREE.Material[] | undefined;
-    if (Array.isArray(material)) for (const item of material) item.dispose();
-    else material?.dispose();
+    for (const item of Array.isArray(material) ? material : material ? [material] : []) if (!item.userData.shared) materials.add(item);
   });
+  for (const geometry of geometries) geometry.dispose();
+  for (const material of materials) material.dispose();
 }
 
 type Actor = {
@@ -68,8 +72,10 @@ type Actor = {
 
 /** 穿過旋轉門時離中心多遠（門片之間的空隙中間） */
 const DOOR_PATH_X = 0.8;
-/** 撞到低空障礙後，離障礙前後多遠開始彎身鑽過去（公尺；模擬裡同一段距離內按跳會排隊） */
-const DUCK_M = DUCK_UNDER_M;
+/** 撞到低空障礙後，離障礙多遠開始彎身鑽過去（公尺）；鑽到障礙後方 DUCK_UNDER_M 頭才離開，那之前保持彎身 */
+const DUCK_BEFORE_M = 0.65;
+/** 頭離開障礙底下之前，最後這段距離慢慢站起來（公尺） */
+const DUCK_RISE_M = 0.35;
 /** 清潔推車在推車人前方多遠（characters.ts 的 cartZ） */
 const CART_AHEAD = 0.82;
 /** 被撞到之後，人往旁邊讓開多少（線寬的一半多一點）：主角從旁邊過去，不重疊也不撞進兩側佈景（R10） */
@@ -241,6 +247,9 @@ export function createScene(options: SceneOptions): SceneHandle {
         leg.position.set(sx * (half - 0.12), 0.88, 0.3);
         lift.add(leg);
       }
+      // 桌板放到兩人手的高度（手掌下緣：同事 A 約 1.25、比較高的同事 B 約 1.33 公尺），兩端各自托在手上
+      lift.position.y = 0.175;
+      lift.rotation.z = -0.025;
       root.add(lift);
       base.lift = lift;
       for (const [k, ex] of [STAND, -STAND].entries()) {
@@ -864,17 +873,19 @@ export function createScene(options: SceneOptions): SceneHandle {
     else if (sim.stun) action = "ready";
     else if (sim.jumpTick > 0) action = "jump";
     else if (sim.slideTick > 0) action = "slide";
-    // 撞到低空障礙後再往前跑：經過障礙底下時自動彎身鑽過去（障礙留在原位，不穿過身體，R10）。
-    // 鑽過去之前按跳，模擬會先排隊、鑽出來才跳（sim.ducking），不會從障礙底下跳穿桌板
-    let duck = -1;
-    if (action === "run") {
-      for (const actor of actors.values()) {
-        const o = actor.obstacle;
-        if (!o || actor.hitAt === undefined || !SLIDEABLE.has(o.kind)) continue;
-        const k = (z - (o.z - DUCK_M)) / (DUCK_M * 2);
-        if (k > 0 && k < 1) duck = k;
+    // 低空障礙（R10）：撞到後障礙留在原位，主角爬起來後彎身鑽過去；滑過去的也一樣，
+    // 滑行姿勢往後仰、頭在腳後方，所以頭離開障礙底下（sim.ducking）之前都保持彎身，最後一小段才站起來。
+    // 這段期間按跳，模擬會先排隊、鑽出來才跳，不會從障礙底下跳穿桌板
+    let duckT = -1;
+    if ((action === "run" || action === "slide") && sim.ducking) {
+      const left = sim.duckUntil - z;
+      const obstacleZ = sim.duckUntil - DUCK_UNDER_M;
+      const down = action === "slide" ? 1 : Math.min(1, Math.max(0, (z - (obstacleZ - DUCK_BEFORE_M)) / 0.3));
+      const rise = Math.min(1, Math.max(0, 1 - left / DUCK_RISE_M));
+      if (down > 0) {
+        duckT = rise > 0 ? 0.52 + rise * 0.08 : down < 1 ? 0.06 * down : 0.3;
+        action = "slide";
       }
-      if (duck >= 0) action = "slide";
     }
     // 擠進電梯的那一下
     const elevator = LAYOUT.doors[0];
@@ -892,7 +903,7 @@ export function createScene(options: SceneOptions): SceneHandle {
       pose.y = 1.15 * Math.sqrt(Math.max(0, Math.sin(Math.PI * sim.jumpProgress)));
     } else if (action === "slide") {
       // 自己滑行照滑行進度；撞到後鑽過去照經過障礙的位置（中間那段完全彎下）
-      pose = ACTIONS.slide.fn(duck >= 0 ? 0.03 + duck * 0.54 : sim.slideProgress * 0.6);
+      pose = ACTIONS.slide.fn(duckT >= 0 ? duckT : sim.slideProgress * 0.6);
     } else if (action === "run") {
       pose = poseOf("run", runnerT);
       pose.roll = Math.max(-0.3, Math.min(0.3, -vx * 0.045));
@@ -905,13 +916,17 @@ export function createScene(options: SceneOptions): SceneHandle {
     runner.shadow.position.z += z;
 
     // 其他物件
+    // 搭電梯的轉場門關上之前，大廳的障礙、道具、終點都不畫（不靠牆擋，和佈景同一個換景條件）
+    const hideLobby = !afterElevator();
+    const lobbyStart = LAYOUT.segments[3]?.start ?? Infinity;
     for (const actor of actors.values()) {
       actor.t += snap.paused ? 0 : dt;
       actor.update?.(actor.t, now);
       if (actor.obstacle) placeObstacle(actor, sim.z);
       // 被超過的障礙、同事、道具：快經過鏡頭前就收起來，不會有一大顆頭塞滿畫面下方
-      if (/^[ois]/.test(actor.id)) {
-        const visible = actor.root.position.z > z - 3;
+      if (actor.id[0] !== "d") {
+        let visible = /^[ois]/.test(actor.id) ? actor.root.position.z > z - 3 : true;
+        if (hideLobby && actor.root.position.z >= lobbyStart) visible = false;
         actor.root.visible = visible;
         if (actor.extra) actor.extra.visible = visible;
       }
@@ -977,6 +992,8 @@ export function createScene(options: SceneOptions): SceneHandle {
   /** 鏡頭位置：主角後方多遠、多高，往下看幾度 */
   const rig = { back: 7.4, height: 4.3, pitch: Math.atan(3.3 / 16.4) };
   function resize() {
+    // 暫停中換尺寸（轉手機、全螢幕）：畫布會被清掉，下一格要重畫一次（模擬與轉場時間仍然凍結）
+    pausedDrawn = false;
     const w = parent.clientWidth || 1;
     const h = parent.clientHeight || 1;
     renderer.setSize(w, h, false);

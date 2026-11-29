@@ -69,8 +69,8 @@ export class Sim {
   private laneLeft = 0;
   /** 換線途中按了跳或滑行：換完線馬上做（不然那一下會被吃掉） */
   private queued: "jump" | "slide" | null = null;
-  /** 撞到低空障礙後要彎身鑽過去，鑽到這個位置（公尺）以前按跳先排隊，鑽出來才跳（不會從障礙底下跳穿桌板） */
-  private duckUntil = -Infinity;
+  /** 撞到或滑過低空障礙後，頭離開障礙底下的位置（公尺）：這之前保持彎身、按跳先排隊，鑽出來才跳（不會從障礙底下跳穿桌板） */
+  duckUntil = -Infinity;
   /** 0 表示沒在跳；1..JUMP_TICKS 是跳躍進度 */
   jumpTick = 0;
   /** 0 表示沒在滑；1..SLIDE_TICKS 是滑行進度（R4） */
@@ -128,7 +128,7 @@ export class Sim {
   get low() {
     return this.slideTick > SLIDE_TICKS * MOVE.lowFrom && this.slideTick < SLIDE_TICKS * MOVE.lowTo;
   }
-  /** 撞到低空障礙後正在彎身鑽過去（畫面照這個彎身） */
+  /** 撞到或滑過低空障礙後，頭還在障礙底下（畫面照這個保持彎身） */
   get ducking() {
     return this.z < this.duckUntil;
   }
@@ -291,6 +291,8 @@ export class Sim {
       this.consumed.add(o.id);
       const dx = Math.min(...o.lanes.map((lane) => lateral(lane, this.x)));
       const cleared = (this.airborne && JUMPABLE.has(o.kind)) || (this.low && SLIDEABLE.has(o.kind));
+      // 低空障礙擋在這條線上：不管滑過去或撞到，頭離開障礙底下之前都保持彎身
+      if (dx < HIT_DX && SLIDEABLE.has(o.kind)) this.duckUntil = o.z + DUCK_UNDER_M;
       if (dx < HIT_DX && !cleared) {
         if (HOLDS.has(o.kind) && this.headphonesLeft > 0) {
           this.out.push({ type: "blocked", by: "headphones" });
@@ -303,7 +305,6 @@ export class Sim {
         } else {
           this.out.push({ type: "hit", kind: "trip", id: o.id });
           this.startStun("trip", DELAY.trip);
-          if (SLIDEABLE.has(o.kind)) this.duckUntil = o.z + DUCK_UNDER_M;
         }
         // 停在障礙前面，不和障礙重疊（R10）
         this.z = Math.min(this.z, o.z - STOP_BEFORE_M);

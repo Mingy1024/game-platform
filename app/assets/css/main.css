@@ -354,12 +354,15 @@ html[data-playing] body > :not([data-game-stage]) {
 .oe-chase-hit {
   animation: oe-chase-hit 0.45s ease-out;
 }
-/* 滑動脫身滑錯：目前那張箭頭左右抖一下 */
+/* 滑動脫身滑錯：目前那張箭頭左右抖一下、框短暫變紅（動畫結束就恢復，不會一直紅） */
 .oe-miss {
   animation: oe-miss 0.35s ease-out;
-  border-color: var(--office-alert) !important;
 }
 @keyframes oe-miss {
+  0%,
+  80% {
+    border-color: var(--office-alert);
+  }
   20%,
   60% {
     transform: translateX(-6px);
@@ -367,6 +370,13 @@ html[data-playing] body > :not([data-game-stage]) {
   40%,
   80% {
     transform: translateX(6px);
+  }
+}
+/* 減少動態效果：不抖，只短暫變紅 */
+@keyframes oe-miss-flash {
+  0%,
+  80% {
+    border-color: var(--office-alert);
   }
 }
 @keyframes oe-pulse {
@@ -393,9 +403,11 @@ html[data-playing] body > :not([data-game-stage]) {
 }
 @media (prefers-reduced-motion: reduce) {
   .oe-danger,
-  .oe-chase-hit,
-  .oe-miss {
+  .oe-chase-hit {
     animation: none;
+  }
+  .oe-miss {
+    animation: oe-miss-flash 0.5s linear;
   }
 }
 

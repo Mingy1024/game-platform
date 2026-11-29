@@ -912,3 +912,28 @@ describe("2026-11-30 Codex 審查（電梯轉場）第 2 輪的修正", () => {
     expect(other.sim.z).toBeGreaterThan(z2);
   });
 });
+
+describe("2026-11-30 Codex 審查（電梯轉場）第 3 輪的修正", () => {
+  it("滑過低空障礙後頭還在障礙底下：保持彎身、按跳先排隊；擋在別條線的欄杆不影響", () => {
+    const o = firstOf("board");
+    const sim = new Sim(rollRun(1));
+    placeBefore(sim, o.z, o.lanes[0]);
+    sim.slideTick = sec(0.3);
+    sim.step();
+    expect(sim.stun).toBeNull();
+    expect(sim.ducking).toBe(true);
+    expect(sim.duckUntil).toBeCloseTo(o.z + DUCK_UNDER_M, 9);
+    while (sim.slideTick > 0) sim.step();
+    sim.jump();
+    expect(sim.jumpTick).toBe(0);
+    for (let i = 0; i < 400 && sim.ducking; i++) sim.step();
+    sim.step();
+    expect(sim.jumpTick).toBeGreaterThan(0);
+    const rope = firstOf("rope");
+    const free = ([-1, 0, 1] as const).find((lane) => !rope.lanes.includes(lane))!;
+    const other = new Sim(rollRun(1));
+    placeBefore(other, rope.z, free);
+    other.step();
+    expect(other.ducking).toBe(false);
+  });
+});

@@ -39,6 +39,7 @@ function getOutlineMat() {
       fragmentShader: 'uniform vec3 uC; void main(){ gl_FragColor = vec4(uC,1.0); }',
       side: THREE.BackSide
     });
+    outlineMat.userData.shared = true; // 2026-11-30：全部角色共用，回收單一物件時不釋放
   }
   return outlineMat;
 }
@@ -49,7 +50,7 @@ function part(geo, color, opts?) {
   if (opts.outline !== false) {
     var o;
     if (opts.box) {
-      if (!boxOutlineMat) boxOutlineMat = new THREE.MeshBasicMaterial({ color: INK, side: THREE.BackSide });
+      if (!boxOutlineMat) { boxOutlineMat = new THREE.MeshBasicMaterial({ color: INK, side: THREE.BackSide }); boxOutlineMat.userData.shared = true; }
       o = new THREE.Mesh(geo, boxOutlineMat);
       o.scale.setScalar(opts.box);
     } else {

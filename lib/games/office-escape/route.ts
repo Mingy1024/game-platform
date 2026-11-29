@@ -70,8 +70,9 @@ export type Layout = {
 export const ELEVATOR_FROM_END = 2;
 /** 電梯車廂的深度（公尺） */
 export const ELEVATOR_DEPTH = 3;
-/** 撞到低空障礙後，離障礙前後多遠要彎身鑽過去（公尺）；這段距離內按跳先排隊，鑽出來才跳 */
-export const DUCK_UNDER_M = 0.65;
+/** 低空障礙（撞到後鑽過去、或滑過去）之後，主角要再往前多遠頭才離開障礙底下（公尺）：
+ *  滑行姿勢往後仰，頭在腳後方約 1.7 公尺，加上障礙一半的深度與頭的大小。這段距離內保持彎身、按跳先排隊 */
+export const DUCK_UNDER_M = 2.4;
 /** 電梯門每條線開著的秒數（循環 3 條線輪流開） */
 export const DOOR_STEP_SECONDS = 1.2;
 /** 主管視線每條線停留的秒數 */
