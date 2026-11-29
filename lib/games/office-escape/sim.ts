@@ -240,13 +240,14 @@ export class Sim {
       this.laneLeft -= 1;
       const k = 1 - this.laneLeft / LANE_TICKS;
       this.x = this.laneFrom + (this.lane - this.laneFrom) * k;
-      if (this.laneLeft === 0) {
-        this.x = this.lane;
-        const queued = this.queued;
-        this.queued = null;
-        if (queued === "jump") this.jump();
-        else if (queued === "slide") this.slide();
-      }
+      if (this.laneLeft === 0) this.x = this.lane;
+    }
+    // 換線途中排隊的跳躍或滑行：換完線且能動時執行；脫身期間先保留，脫身成功後接著做（被拉住時 startStun 會清掉）
+    if (this.queued && this.laneLeft === 0 && !this.event && !this.stun) {
+      const queued = this.queued;
+      this.queued = null;
+      if (queued === "jump") this.jump();
+      else this.slide();
     }
     if (this.stun) {
       this.stun.left -= 1;

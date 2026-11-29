@@ -161,11 +161,21 @@ export class GameSession {
       return;
     }
     if (this.phase !== "running") return;
-    // 分頁切回來時 dt 可能很大，最多補 0.25 秒
-    const real = Math.min(dt, 0.25) * this.timeScale;
+    // 分頁切回來時 dt 可能很大：世界最多補 0.25 秒；脫身的限時則算完整的經過時間（最多 1 秒），
+    // 畫面很卡（每格超過 0.25 秒）時倒數也不會被拉長
+    const raw = Math.min(dt, 1) * this.timeScale;
+    const real = Math.min(raw, 0.25 * this.timeScale);
     if (this.resumeDelay > 0) {
       this.resumeDelay -= real;
       return;
+    }
+    if (this.sim.event && raw > real) {
+      this.eventElapsed += raw - real;
+      if (this.eventElapsed >= EVENT.limitSeconds) {
+        this.eventElapsed = 0;
+        this.sim.escapeTimeout();
+        this.flush();
+      }
     }
     // 一步一步消耗真實時間：事件期間世界放慢到 20%（減少動態效果時改成暫停不動、沒有慢動作，G6），
     // 事件在這一格中間出現或結束時，從那一步起換速度；限時以真實時間計，到點立刻算失敗（B11）。

@@ -121,10 +121,16 @@ export function toSharedRun(input: {
     ending: input.ending,
     hidden: input.hidden,
     newRecord: input.newRecord,
-    clockTenths: Math.round((input.clockTicks / TICKS_PER_SECOND) * 10),
+    clockTenths: ticksToTenths(input.clockTicks),
     parts: input.parts,
   };
 }
+
+/**
+ * 時鐘步長轉成 0.1 秒（無條件捨去）：和奔跑時的時鐘、結算畫面同一種顯示方式，不會差 1 秒；
+ * 剛過 60 秒的準時下班會是 600，倍率以結局旗標為準（第 2 版解碼允許）
+ */
+export const ticksToTenths = (clockTicks: number) => Math.floor((clockTicks * 10) / TICKS_PER_SECOND);
 
 /** 衝出大門的時間字串，例如 18:00:47（以 0.1 秒進位前的整秒顯示） */
 export function clockFromTenths(clockTenths: number): string {

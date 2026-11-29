@@ -383,7 +383,7 @@ describe("C5 C6 C7 C8 道具、倍率、總分", () => {
     expect(totalScore({ time: 2000, graze: 105, event: 300, item: 40, chase: 500 }, "fast")).toBe(5890);
     expect(totalScore({ time: 1, graze: 0, event: 0, item: 0, chase: 0 }, "ontime")).toBe(2);
     expect(totalScore({ time: 3, graze: 0, event: 0, item: 0, chase: 0 }, "ontime")).toBe(5);
-    expect([chasePoints(100), chasePoints(62.4), chasePoints(0)]).toEqual([500, 312, 0]);
+    expect([chasePoints(100), chasePoints(62.4), chasePoints(0)]).toEqual([500, 310, 0]);
   });
   it("C8 離大門還有 N 公尺：進位到整數公尺", () => {
     expect([metersLeft(41.2), metersLeft(41), metersLeft(-1)]).toEqual([42, 41, 0]);
@@ -720,5 +720,36 @@ describe("2026-11-29 Codex 審查第 2 輪的修正", () => {
       return session.sim.tick;
     });
     expect(steps).toEqual([120, 120, 120]);
+  });
+});
+
+describe("2026-11-29 Codex 審查第 3 輪的修正", () => {
+  it("換線途中排隊的滑行遇到脫身：脫身成功後接著滑（B3、R4）", () => {
+    const sim = new Sim(rollRun(1));
+    sim.segment = 0;
+    sim.z = 46 - 0.3;
+    sim.lane = -1;
+    sim.x = -1;
+    sim.moveLane(1);
+    sim.slide();
+    for (let i = 0; i < 10 && !sim.event; i++) sim.step();
+    expect(sim.event).not.toBeNull();
+    for (let i = 0; i < 20; i++) sim.step();
+    for (const dir of [...sim.event!.dialogue.arrows]) sim.swipe(dir);
+    sim.step();
+    expect(sim.slideTick).toBeGreaterThan(0);
+  });
+  it("主管距離分用整數距離 × 5（和畫面上顯示的一樣）", () => {
+    expect(chasePoints(80.067)).toBe(400);
+    expect(chasePoints(80.6)).toBe(405);
+  });
+  it("脫身倒數用完整經過的時間：每格 0.5 秒的卡頓下 2.5 秒照樣超時", () => {
+    const session = new GameSession(5);
+    session.depart();
+    session.sim.z = 46 - 0.3;
+    for (let i = 0; i < 400 && !session.sim.event; i++) session.update(1 / 60);
+    expect(session.sim.event).not.toBeNull();
+    for (let i = 0; i < 5; i++) session.update(0.5);
+    expect(session.sim.event).toBeNull();
   });
 });

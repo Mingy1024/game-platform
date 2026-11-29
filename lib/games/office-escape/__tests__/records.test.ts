@@ -176,6 +176,8 @@ describe("J4 J7 成績代碼", () => {
       expect(decoded?.ending, `${ticks}`).toBe(ending);
     }
     expect(toSharedRun({ ...run, clockTicks: 1190 }).clockTenths).toBe(99);
+    // 整秒前最後幾個 tick：和奔跑中的時鐘（無條件捨去）一樣是 18:00:09
+    expect(clockFromTenths(toSharedRun({ ...run, clockTicks: 1194 }).clockTenths)).toBe("18:00:09");
     expect(clockFromTenths(99)).toBe("18:00:09");
   });
   it("第 1 版的舊分享連結照樣能解：主管距離分當 0，加班仍要超過 90 秒", () => {

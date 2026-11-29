@@ -359,7 +359,8 @@ function apply(c, p) {
   c.mouth.scale.set(p.mouthW, clamp(p.mouthH, 0.12, 1.1), 0.4);
   c.browL.rotation.z = -0.35 * p.brow; c.browR.rotation.z = 0.35 * p.brow;
   c.browL.position.y = c.browR.position.y = 0.13 + 0.02 * Math.abs(p.brow);
-  if (c.cart) c.cart.position.z = p.cartZ;
+  // 推車跟著角色的朝向（2026-11-29：原本推車不轉向，轉身推車時推車會留在原地）
+  if (c.cart) { c.cart.position.set(Math.sin(c.baseYaw) * p.cartZ, 0, Math.cos(c.baseYaw) * p.cartZ); c.cart.rotation.y = c.baseYaw; }
   var lift = Math.max(0, p.y);
   c.shadow.position.set(c.root.position.x + p.z * Math.sin(c.baseYaw), 0.005, p.z + (p.pitch > 0.5 ? 0.9 * Math.min(1, p.pitch / 1.4) : 0));
   c.shadow.scale.setScalar(clamp(1 - lift * 0.45, 0.4, 1) * (p.pitch > 0.5 ? 1.5 : 1));

@@ -34,8 +34,8 @@ export const multiplierFor = (ending: Ending): number =>
 /** 各項得分；event 是滑動脫身分，chase 是主管距離分（2026-11-29 新增，舊紀錄沒有這項時當 0） */
 export type ScoreParts = { time: number; graze: number; event: number; item: number; chase: number };
 
-/** 主管距離分：衝出大門時剩下的距離 × 5（滿距離 500），被追上沒有（C7） */
-export const chasePoints = (distance: number) => Math.round(Math.max(0, Math.min(CHASE.max, distance)) * CHASE.scorePer);
+/** 主管距離分：衝出大門時剩下的距離（取整數，和畫面上主管距離條顯示的一樣）× 5（滿距離 500），被追上沒有（C7） */
+export const chasePoints = (distance: number) => Math.round(Math.max(0, Math.min(CHASE.max, distance))) * CHASE.scorePer;
 
 /** 總分＝（時間分＋閃避分＋脫身分＋道具分＋主管距離分）× 準時倍率，四捨五入（C7） */
 export function totalScore(parts: ScoreParts, ending: Ending): number {

@@ -428,7 +428,9 @@ export function createScene(options: SceneOptions): SceneHandle {
       for (const car of cars) {
         const mine = car.lane === myLane;
         // 前門：平常輪流開；擠進去之後在身後關上；等下一班時那部到了才開；出發時打開
-        const frontOpen = leaving ? mine : inside ? false : waiting ? mine && nextArrives : car.lane === openLane;
+        // 等完下一班：自己那部保持開著，直到走進車廂（不會穿過關著的門）
+        const boarding = doorRetry && !waiting && !inside;
+        const frontOpen = leaving ? mine : inside ? false : waiting ? mine && nextArrives : boarding ? mine : car.lane === openLane;
         const backOpen = leaving && mine;
         [frontOpen, backOpen].forEach((open, face) => {
           car.open[face] += ((open ? 1 : 0) - car.open[face]) * Math.min(1, (reducedMotion ? 1 : 0.25));
@@ -690,6 +692,8 @@ export function createScene(options: SceneOptions): SceneHandle {
   let last = 0;
   let time = 0;
   let finishAt = -1;
+  /** 沒擠上電梯、正在等下一班或剛等完（自己那部要開著讓主角走進去） */
+  let doorRetry = false;
   /** 穿過旋轉門走哪一側（0：還沒進引導區） */
   let doorSide = 0;
   /** 主角在畫面上的位置（旋轉門用來對齊門片） */
@@ -986,6 +990,7 @@ export function createScene(options: SceneOptions): SceneHandle {
     finishAt = -1;
     caughtAt = -1;
     doorSide = 0;
+    doorRetry = false;
     if (confetti) {
       scene.remove(confetti);
       confetti.geometry.dispose();
@@ -1004,6 +1009,7 @@ export function createScene(options: SceneOptions): SceneHandle {
       resetRun();
       return;
     }
+    if (event.type === "door") doorRetry = !event.passed;
     if (event.type === "hit" || event.type === "pickup") {
       const id = event.type === "hit" ? `o${event.id}` : `i${event.id}`;
       if (event.type === "pickup") {

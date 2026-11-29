@@ -4,7 +4,7 @@ import { readConsent, subscribeConsent } from "@/lib/account/leaderboard-consent
 import { FLAGS } from "@/lib/flags";
 import { declineLeaderboard, joinLeaderboard } from "@/lib/games/office-escape/account-sync";
 import type { SaveOutcome } from "@/lib/games/office-escape/records";
-import { clockFromTenths } from "@/lib/games/office-escape/share-code";
+import { clockFromTenths, ticksToTenths } from "@/lib/games/office-escape/share-code";
 import type { Dictionary } from "@/lib/i18n/dictionaries";
 import { fmt, formatNumber } from "@/lib/i18n/format";
 
@@ -17,7 +17,7 @@ const locale = computed(() => game.value.locale);
 const result = computed(() => game.value.snapshot.value.result);
 const ending = computed(() => (result.value?.hidden ? text.value.final.endings.hidden : result.value ? text.value.final.endings[result.value.ending] : null));
 const multiplier = computed(() => (result.value ? { fast: 2, ontime: 1.5, overtime: 1 }[result.value.ending] : 1));
-const clock = computed(() => (result.value ? clockFromTenths(Math.round((result.value.clockTicks / 120) * 10)) : ""));
+const clock = computed(() => (result.value ? clockFromTenths(ticksToTenths(result.value.clockTicks)) : ""));
 const accent = computed(() => ({ fast: "var(--stage-on)", ontime: "var(--stage-accent)", overtime: "var(--stage-warn)" })[result.value?.ending ?? "ontime"]);
 const parts = computed(() => (["time", "graze", "event", "item", "chase"] as const).map((key) => ({ key, label: text.value.final.parts[key], value: result.value?.parts[key] ?? 0 })));
 
