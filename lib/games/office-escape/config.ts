@@ -27,31 +27,59 @@ export const MOVE = {
   laneSeconds: 0.15,
   /** 跳躍滯空（秒），B3 */
   jumpSeconds: 0.5,
-  /** 跳躍進行到這個比例之間才算「在空中」可以越過障礙 */
-  airFrom: 0.15,
-  airTo: 0.85,
+  /**
+   * 跳躍進行到這個比例之間才算「在空中」可以越過障礙。只取滯空的中段：障礙前後各有半個身長，
+   * 中段越過時整個障礙都在腳下，畫面上不會穿模（R10，2026-11-29 從 0.15–0.85 收窄）
+   */
+  airFrom: 0.3,
+  airTo: 0.7,
+  /** 滑行歷時（秒），R4；進行到這個比例之間才算「低身」可以穿過低空障礙（同樣只取中段，R10） */
+  slideSeconds: 0.6,
+  lowFrom: 0.25,
+  lowTo: 0.72,
 } as const;
 
 /** 判定寬度（線寬單位）：玩家半寬、障礙半寬、擦身範圍（C2：小於 0.3 個線寬） */
 export const HIT = { player: 0.2, obstacle: 0.4, graze: 0.3 } as const;
 
-/** 被耽誤的時間（秒），B5–B7、B9、B12 */
+/** 被耽誤（停在原地）的時間（秒），B5–B7、B9、B12。時鐘照常走，不再往前跳（2026-11-29 改） */
 export const DELAY = {
   held: 1.5,
   trip: 1,
   door: 4,
   gazeStop: 1,
-  wrongAnswerJump: 5,
 } as const;
 
-/** 突發事件：放慢到 20%，限時 3 秒（B11） */
-export const EVENT = { slowFactor: 0.2, limitSeconds: 3 } as const;
+/** 撞到時停在障礙前面多遠（公尺）：主角不會和障礙重疊（R10） */
+export const STOP_BEFORE_M = 0.7;
 
-/** 時鐘：18:00:00 起算，主管 18:01:30 點名；60 秒內出門 ×2.0，90 秒內 ×1.5，被攔下 ×1.0（C6） */
+/** 滑動脫身（突發事件）：放慢到 20%，限時 2.5 秒；箭頭數第 1、2、3 段依序 2、3、4 個（B11、R7） */
+export const EVENT = { slowFactor: 0.2, limitSeconds: 2.5, arrows: [2, 3, 4] } as const;
+
+/** 主管從後面追（R2）：距離 0–100，歸零＝被追上＝加班結局 */
+export const CHASE = {
+  start: 100,
+  max: 100,
+  trip: 25,
+  held: 30,
+  door: 35,
+  escapeFail: 30,
+  escapeWin: 10,
+  /** 沒撞到（沒被耽誤）時每秒拉開多少 */
+  perSecond: 4,
+  /** 被追近之後幾秒內不會拉開（兩秒內連撞 4 次一定被追上，R3） */
+  regainDelay: 2,
+  graze: 3,
+  /** 低於這個值：畫面邊緣泛紅、主管出現在畫面下緣、叮咚警示（F4、M7） */
+  warnBelow: 35,
+  /** 衝出大門時剩下的距離 × 這個分數（C7） */
+  scorePer: 5,
+} as const;
+
+/** 時鐘：18:00:00 起算；60 秒內出門 ×2.0，之後 ×1.5；被主管追上 ×1.0（C6，2026-11-29 改：沒有點名截止） */
 export const CLOCK = {
   startSeconds: 18 * 3600,
   fastUntil: 60,
-  callAt: 90,
   fastMultiplier: 2,
   onTimeMultiplier: 1.5,
   overtimeMultiplier: 1,
@@ -64,8 +92,8 @@ export const SCORE = {
   graze: 50,
   grazeStep: 0.1,
   grazeMax: 1.5,
-  eventBest: 300,
-  eventNormal: 100,
+  /** 滑動脫身成功（C4） */
+  escape: 300,
   item: 20,
 } as const;
 

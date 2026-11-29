@@ -17,9 +17,11 @@ type Snap = {
   tick: number;
   x: number;
   jump: number;
+  slide: number;
+  chase: number;
   stun: string | null;
   score: number;
-  event: { pool: string; line: number; order: number[] } | null;
+  event: { pool: string; line: number; arrows: string[]; progress: number } | null;
   result: { ending: string; hidden: boolean; total: number; parts: Record<string, number> } | null;
 };
 type Hook = {
@@ -151,7 +153,7 @@ test.describe("操作與流程", () => {
     await expect(page.getByTestId("briefing-name")).toHaveText("座位區");
     await page.keyboard.press("Enter");
     await expect(page.getByTestId("game-stage")).toHaveAttribute("data-phase", "running");
-    for (const id of ["hud-clock", "hud-call", "hud-segment", "hud-score"]) await expect(page.getByTestId(id)).toBeVisible();
+    for (const id of ["hud-clock", "hud-call", "hud-segment", "hud-score", "hud-chase"]) await expect(page.getByTestId(id)).toBeVisible();
     await expect(page.getByTestId("hud-clock")).toHaveText(/^18:00:\d\d$/);
     await page.keyboard.press("ArrowLeft");
     await page.waitForTimeout(250);
@@ -161,6 +163,10 @@ test.describe("操作與流程", () => {
     expect((await page.evaluate(() => window.__officeEscape.session.sim.lane))).toBe(0);
     await page.keyboard.press("ArrowUp");
     await expect.poll(async () => (await snap(page)).jump).toBeGreaterThan(0);
+    // ↓ 滑行（R4）：等落地再滑
+    await expect.poll(async () => (await snap(page)).jump, { timeout: 3_000 }).toBe(0);
+    await page.keyboard.press("ArrowDown");
+    await expect.poll(async () => (await snap(page)).slide).toBeGreaterThan(0);
     // 空白鍵和方向鍵不捲動頁面
     expect(await page.evaluate(() => window.scrollY)).toBe(0);
     await page.evaluate(() => (window.__officeEscape.session.autopilot = true));
@@ -170,7 +176,7 @@ test.describe("操作與流程", () => {
     expect(problems).toEqual([]);
   });
 
-  test("E3 B11 E4 突發事件：放慢、1／2／3 選擇、超時算選錯；暫停；切分頁自動暫停", async ({ page }) => {
+  test("E3 B11 E4 滑動脫身：箭頭、2.5 秒超時算失敗；暫停；切分頁自動暫停", async ({ page }) => {
     await enter(page);
     // 直接把玩家放到第 1 段的突發事件前面一點（座標見 lib/games/office-escape/route.ts 的 LAYOUT.events）
     await page.evaluate(() => {
@@ -181,10 +187,13 @@ test.describe("操作與流程", () => {
     await expect.poll(async () => (await snap(page)).event !== null, { timeout: 30_000, intervals: [50] }).toBe(true);
     await expect(page.getByTestId("event-dialog")).toBeVisible();
     await expect(page.getByTestId("event-prompt")).not.toHaveText("");
-    await expect(page.getByTestId("event-option-0")).toBeVisible();
-    await expect(page.getByTestId("event-option-2")).toBeVisible();
-    // 超時沒回答：3 秒後算選錯（分數 0、事件關掉）
-    await page.waitForTimeout(3400);
+    // 第 1 段 2 個箭頭（R7）
+    await expect(page.getByTestId("event-arrow-0")).toBeVisible();
+    await expect(page.getByTestId("event-arrow-1")).toBeVisible();
+    await expect(page.getByTestId("event-arrow-2")).toHaveCount(0);
+    await expect(page.getByTestId("event-arrow-0")).toHaveAttribute("data-state", "current");
+    // 超時沒滑完：2.5 秒後算失敗（被拉住、事件關掉）
+    await page.waitForTimeout(2900);
     await expect(page.getByTestId("event-dialog")).toHaveCount(0);
     expect((await snap(page)).result).toBeNull();
     // 暫停：P 暫停、再按 P 繼續；切到背景自動暫停
@@ -653,7 +662,7 @@ test.describe("玩完一局：訪客上榜、登入併入", () => {
 
 // ---- 補齊驗收條目 ----
 test.describe("補充：操作、特效與錯誤處理", () => {
-  test("E3 突發事件按 2 選第二個選項，事件關閉並計分；E5 長按不跳右鍵選單", async ({ page }) => {
+  test("E3 滑動脫身用方向鍵照順序按完：脫身成功 +300；E5 長按不跳右鍵選單", async ({ page }) => {
     await enter(page);
     await page.evaluate(() => {
       const s = window.__officeEscape.session;
@@ -662,11 +671,15 @@ test.describe("補充：操作、特效與錯誤處理", () => {
     });
     await expect(page.getByTestId("event-dialog")).toBeVisible({ timeout: 30_000 });
     const before = await snap(page);
-    await page.keyboard.press("2");
+    const keys: Record<string, string> = { up: "ArrowUp", down: "ArrowDown", left: "ArrowLeft", right: "ArrowRight" };
+    await page.keyboard.press(keys[before.event!.arrows[0]]);
+    await expect(page.getByTestId("event-arrow-0")).toHaveAttribute("data-state", "done");
+    await page.keyboard.press(keys[before.event!.arrows[1]]);
     await expect(page.getByTestId("event-dialog")).toHaveCount(0);
     const after = await snap(page);
     expect(after.event).toBeNull();
-    expect([0, 100, 300]).toContain(after.score - before.score);
+    expect(after.score - before.score).toBe(300);
+    expect(after.stun).toBeNull();
     const prevented = await page.evaluate(() => {
       const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
       document.querySelector("[data-testid=game-frame]")!.dispatchEvent(event);
@@ -691,16 +704,18 @@ test.describe("補充：操作、特效與錯誤處理", () => {
     expect(z1 - z0).toBeGreaterThan(2);
   });
 
-  test("F9 F10 加班結局：被主管攔下顯示「差 N 秒」和 ×1.0，沒有稱號；準時下班 ×1.5", async ({ page }) => {
+  test("F9 F10 加班結局：被主管追上顯示「離大門還有 N 公尺」和 ×1.0，沒有稱號；準時下班 ×1.5", async ({ page }) => {
     await enter(page);
     await page.evaluate(() => {
       const s = window.__officeEscape.session;
       s.depart();
-      s.sim.tick = 90 * 120 - 5;
+      // 主管距離歸零（和撞到東西同一個入口）
+      (s.sim as unknown as { addChase(delta: number): void }).addChase(-100);
     });
     await expect(page.getByTestId("final-panel")).toBeVisible({ timeout: 30_000 });
     await expect(page.getByTestId("final-panel")).toHaveAttribute("data-ending", "overtime");
-    await expect(page.getByTestId("ending-line")).toContainText("差");
+    await expect(page.getByTestId("ending-line")).toContainText("離大門還有");
+    await expect(page.getByTestId("ending-line")).toContainText("公尺");
     await expect(page.getByTestId("ending-line")).toContainText("×1.0");
     await expect(page.getByTestId("final-panel")).not.toContainText("稱號");
     await page.getByTestId("again-button").click();
@@ -900,43 +915,72 @@ test.describe("補測：時鐘快轉、對話框位置、遊玩次數、名次�
     await expect.poll(async () => (await snap(page)).event !== null, { timeout: 30_000, intervals: [50] }).toBe(true);
   }
 
-  test("F6 突發事件的對話框從說話的同事頭上冒出來，不蓋到三個選項", async ({ page }) => {
+  test("F6 滑動脫身的台詞從說話的同事頭上冒出來，不蓋到箭頭；箭頭至少 56 px", async ({ page }) => {
     await toFirstEvent(page);
     const bubble = page.getByTestId("event-bubble");
     await expect(bubble).toHaveAttribute("data-anchored", "speaker");
     const box = (await bubble.boundingBox())!;
-    const option = (await page.getByTestId("event-option-0").boundingBox())!;
-    expect(box.y + box.height).toBeLessThan(option.y);
+    const arrow = (await page.getByTestId("event-arrow-0").boundingBox())!;
+    expect(box.y + box.height).toBeLessThan(arrow.y);
+    expect(Math.min(arrow.width, arrow.height)).toBeGreaterThanOrEqual(56);
     await page.waitForTimeout(400);
     await page.getByTestId("scene").locator("..").screenshot({ path: ".scratch/office-escape/f6-bubble.png" });
   });
 
-  test("F4 答錯時時鐘快轉 5 秒、變紅，下方顯示「被耽誤 5 秒」", async ({ page }) => {
-    await toFirstEvent(page);
-    const before = (await snap(page)).tick;
-    const wrong = (await snap(page)).event!.order.indexOf(2);
-    await page.keyboard.press(String(wrong + 1));
-    await expect(page.getByTestId("hud-lost")).toHaveText("被耽誤 5 秒");
-    await expect(page.getByTestId("hud-clock")).toHaveAttribute("data-alert", "true");
-    await page.getByTestId("scene").locator("..").screenshot({ path: ".scratch/office-escape/f4-clock.png" });
-    // 快轉完：時鐘至少比答題前多 5 秒（18:00:xx 的秒數），之後紅色與提示消失
-    expect((await snap(page)).tick - before).toBeGreaterThanOrEqual(5 * 120);
-    await expect(page.getByTestId("hud-lost")).toHaveCount(0, { timeout: 5_000 });
-    await expect(page.getByTestId("hud-clock")).not.toHaveAttribute("data-alert", "true", { timeout: 5_000 });
+  test("F4 G2 撞到東西：主管距離條往下掉並閃紅；低於 35 畫面邊緣泛紅、主管出現在身後", async ({ page }) => {
+    await enter(page);
+    await page.evaluate(() => window.__officeEscape.session.depart());
+    const chase = page.getByTestId("hud-chase");
+    await expect(chase).toHaveAttribute("data-value", "100");
+    await expect(page.getByTestId("hud-danger")).toHaveCount(0);
+    await page.evaluate(() => (window.__officeEscape.session.sim as unknown as { addChase(delta: number): void }).addChase(-25));
+    await expect(chase).toHaveAttribute("data-value", "75");
+    await expect(chase).toHaveClass(/oe-chase-hit/);
+    await page.evaluate(() => (window.__officeEscape.session.sim as unknown as { addChase(delta: number): void }).addChase(-50));
+    await expect(page.getByTestId("hud-danger")).toBeVisible();
+    await page.waitForTimeout(300);
+    await page.getByTestId("scene").locator("..").screenshot({ path: ".scratch/office-escape/f4-chase.png" });
   });
 
-  test("F4 被同事拉住：時鐘先快轉到耽誤結束的時間並變紅", async ({ page }) => {
+  test("R1 手機直式全螢幕：遊戲畫面佔滿視窗、沒有網站標題列；電腦版保留控制列", async ({ page }, testInfo) => {
     await enter(page);
-    const target = await page.evaluate(() => {
+    const frame = (await page.getByTestId("game-frame").boundingBox())!;
+    const viewport = page.viewportSize()!;
+    if (testInfo.project.name === "mobile") {
+      expect(frame.height).toBeGreaterThanOrEqual(viewport.height - 1);
+      expect(frame.width).toBeGreaterThanOrEqual(viewport.width - 1);
+      await expect(page.getByTestId("back-button")).toBeHidden();
+    } else {
+      await expect(page.getByTestId("back-button")).toBeVisible();
+    }
+  });
+
+  test("R4 E3 觸控：往下滑滑行；脫身時照箭頭方向滑", async ({ page }) => {
+    await enter(page);
+    await page.evaluate(() => window.__officeEscape.session.depart());
+    const gesture = (dx: number, dy: number) =>
+      page.evaluate(
+        ({ dx, dy }) => {
+          const frame = document.querySelector("[data-testid=game-frame]")!;
+          const make = (type: string, x: number, y: number) => new PointerEvent(type, { pointerId: 3, pointerType: "touch", clientX: x, clientY: y, bubbles: true, isPrimary: true });
+          frame.dispatchEvent(make("pointerdown", 200, 300));
+          frame.dispatchEvent(make("pointermove", 200 + dx, 300 + dy));
+          frame.dispatchEvent(make("pointerup", 200 + dx, 300 + dy));
+        },
+        { dx, dy },
+      );
+    await gesture(0, 60);
+    await expect.poll(async () => (await snap(page)).slide).toBeGreaterThan(0);
+    await page.evaluate(() => {
       const s = window.__officeEscape.session;
-      s.depart();
-      return s.sim.z;
+      s.sim.z = 46 - 0.3;
     });
-    expect(target).toBeGreaterThanOrEqual(0);
-    // 直接開始一次耽誤（和撞到同事同一個入口），看儀表的反應
-    await page.evaluate(() => (window.__officeEscape.session.sim as unknown as { startStun(kind: string, s: number): void }).startStun("held", 1.5));
-    await expect(page.getByTestId("hud-lost")).toHaveText("被耽誤 1.5 秒");
-    await expect(page.getByTestId("hud-clock")).toHaveAttribute("data-alert", "true");
+    await expect.poll(async () => (await snap(page)).event !== null, { timeout: 30_000, intervals: [50] }).toBe(true);
+    const event = (await snap(page)).event!;
+    const vec: Record<string, [number, number]> = { up: [0, -60], down: [0, 60], left: [-60, 0], right: [60, 0] };
+    for (const dir of event.arrows) await gesture(...vec[dir]);
+    await expect(page.getByTestId("event-dialog")).toHaveCount(0);
+    expect((await snap(page)).stun).toBeNull();
   });
 
   test("L3 累計遊玩次數打開時：顯示在標題下方的資訊列，和其他遊戲同一個元件", async ({ page }) => {

@@ -1,17 +1,17 @@
 import { LANES, STEP, TICKS_PER_SECOND, type Lane } from "./config";
-import { JUMPABLE, LAYOUT, gazeLane, openDoorLane } from "./route";
+import { HOLDS, JUMPABLE, LAYOUT, SLIDEABLE, gazeLane, openDoorLane, type Dir } from "./route";
 import type { Sim } from "./sim";
 
 /**
- * 自動駕駛：測試、截圖與 E2E 用。每一步看前方 14 公尺：避開擋路的障礙、越過紙箱與椅子、
- * 在電梯門前站到開著的那條線、避開主管的視線，並撿道具。突發事件一律選最佳。
+ * 自動駕駛：測試、截圖與 E2E 用。每一步看前方 14 公尺：避開擋路的障礙、越過紙箱與椅子、滑過低空障礙、
+ * 在電梯門前站到開著的那條線、避開專案經理的視線，並撿道具。滑動脫身一律照箭頭滑。
  */
-export type Action = { lane?: -1 | 1; jump?: boolean; answer?: number };
+export type Action = { lane?: -1 | 1; jump?: boolean; slide?: boolean; swipe?: Dir };
 
 const LOOKAHEAD = 14;
 
 export function autopilotAction(sim: Sim): Action {
-  if (sim.event) return { answer: sim.event.dialogue.order.indexOf(0) };
+  if (sim.event) return { swipe: sim.event.dialogue.arrows[sim.event.progress] };
   if (sim.over || sim.stun) return {};
   const z = sim.z;
   const seg = sim.segment;
@@ -19,6 +19,7 @@ export function autopilotAction(sim: Sim): Action {
 
   const cost: Record<Lane, number> = { [-1]: 0, 0: 0, 1: 0 };
   let nearestJump: { lane: Lane; dist: number } | null = null;
+  let nearestSlide: { lanes: Lane[]; dist: number } | null = null;
   let rowZ = Infinity;
   for (const o of LAYOUT.obstacles) {
     if (o.segment !== seg || o.z <= z || o.z > z + LOOKAHEAD) continue;
@@ -26,12 +27,21 @@ export function autopilotAction(sim: Sim): Action {
   }
   for (const o of LAYOUT.obstacles) {
     if (o.segment !== seg || o.z <= z || o.z > z + LOOKAHEAD) continue;
-    const harmless = o.kind === "chatter" && sim.headphonesLeft > 0;
+    // 耳機要撐到碰到那位同事的時候才算無害（留 0.2 秒餘裕）
+    const harmless = HOLDS.has(o.kind) && sim.headphonesLeft / TICKS_PER_SECOND > (o.z - z) / speed + 0.2;
     if (harmless) continue;
+    // 最近的那一排最要緊；更遠的排之後還來得及換線，權重放低
+    const weight = o.z <= rowZ + 0.01 ? 1 : 0.1;
+    const dist = o.z - z;
+    // 已經很近、還要換線過去才能跳或滑：來不及，當成擋路
+    const late = (lane: Lane) => (lane !== sim.lane && dist < speed * 0.45 ? 60 : 0);
     if (JUMPABLE.has(o.kind)) {
-      cost[o.lane] += 1;
-      if (!nearestJump || o.z - z < nearestJump.dist) nearestJump = { lane: o.lane, dist: o.z - z };
-    } else cost[o.lane] += 100;
+      cost[o.lane] += weight + late(o.lane);
+      if (o.lane === sim.lane && (!nearestJump || dist < nearestJump.dist)) nearestJump = { lane: o.lane, dist };
+    } else if (SLIDEABLE.has(o.kind)) {
+      for (const lane of o.lanes) cost[lane] += weight + late(lane);
+      if (o.lanes.includes(sim.lane) && (!nearestSlide || dist < nearestSlide.dist)) nearestSlide = { lanes: o.lanes, dist };
+    } else for (const lane of o.lanes) cost[lane] += 100 * weight;
   }
   for (const item of sim.run.items) {
     if (item.segment !== seg || item.z <= z || item.z > z + LOOKAHEAD) continue;
@@ -56,8 +66,13 @@ export function autopilotAction(sim: Sim): Action {
   let best = sim.lane;
   for (const lane of LANES) if (cost[lane] < cost[best]) best = lane;
 
-  if (best !== sim.lane && sim.jumpTick === 0) return { lane: best > sim.lane ? 1 : -1 };
-  if (nearestJump && nearestJump.lane === sim.lane && nearestJump.dist <= speed * 0.3 && nearestJump.dist >= speed * 0.08) {
+  if (best !== sim.lane && sim.jumpTick === 0 && sim.slideTick === 0) return { lane: best > sim.lane ? 1 : -1 };
+  // 滑行 0.6 秒、判定取中段：障礙在 0.18–0.3 秒後到時開始滑，越過時正好在中段
+  if (nearestSlide && nearestSlide.lanes.includes(sim.lane) && nearestSlide.dist <= speed * 0.3 && nearestSlide.dist >= speed * 0.18) {
+    return { slide: true };
+  }
+  // 跳躍 0.5 秒、判定取中段（0.3–0.7）：障礙在 0.17–0.25 秒後到時起跳
+  if (nearestJump && nearestJump.lane === sim.lane && nearestJump.dist <= speed * 0.25 && nearestJump.dist >= speed * 0.17) {
     return { jump: true };
   }
   return {};
@@ -65,12 +80,13 @@ export function autopilotAction(sim: Sim): Action {
 
 /** 套用一個動作 */
 export function applyAction(sim: Sim, action: Action) {
-  if (action.answer !== undefined) sim.answer(action.answer);
+  if (action.swipe) sim.swipe(action.swipe);
   if (action.lane) sim.moveLane(action.lane);
   if (action.jump) sim.jump();
+  if (action.slide) sim.slide();
 }
 
-/** 用自動駕駛跑完一局（測試用）。每 1/120 秒決定一次；突發事件馬上回答 */
+/** 用自動駕駛跑完一局（測試用）。每 1/120 秒決定一次；滑動脫身馬上滑完 */
 export function playAutopilot(sim: Sim, maxTicks = 200 * TICKS_PER_SECOND) {
   for (let i = 0; i < maxTicks && !sim.over; i++) {
     applyAction(sim, autopilotAction(sim));

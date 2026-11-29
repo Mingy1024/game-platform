@@ -1,48 +1,51 @@
 <script setup lang="ts">
 import { u, useGame } from "~/games/office-escape/shared";
-import { SEGMENT_COUNT } from "@/lib/games/office-escape/config";
+import { CHASE, CLOCK, SEGMENT_COUNT } from "@/lib/games/office-escape/config";
 import { LAYOUT } from "@/lib/games/office-escape/route";
-import { clockText, secondsToCall } from "@/lib/games/office-escape/scoring";
-import { ClockFx, type ClockFxFrame } from "@/lib/games/office-escape/clock-fx";
-import { fmt, formatDecimal, formatNumber } from "@/lib/i18n/format";
+import { clockText, secondsToFast } from "@/lib/games/office-escape/scoring";
+import { fmt, formatNumber } from "@/lib/i18n/format";
 
 export type Popup = { id: number; text: string; tone: "good" | "bad" | "info" };
 
-/** 奔跑中的儀表：段落、分數、時鐘與點名倒數、道具、連段、提示。每一格畫面都會更新。 */
+/**
+ * 奔跑中的儀表：段落、分數、時鐘與「秒速 ×2.0」倒數、主管距離條、道具、連段、提示。每一格畫面都會更新。
+ * 撞到東西時主管距離條往下掉並閃紅；距離低於 35 畫面邊緣泛紅（F2、F4、設計稿 G1／G6）。
+ */
 const props = defineProps<{ popups: Popup[]; labels: { pause: string; mute: string; unmute: string; muteMusic: string; unmuteMusic: string } }>();
 defineEmits<{ pause: [] }>();
 const game = useGame();
 const text = computed(() => game.value.text);
-// 被耽誤時時鐘快轉、變紅並顯示損失秒數（F4）
-const clockFx = new ClockFx();
-const fx = shallowRef<ClockFxFrame>({ shown: 0, lostSeconds: null, alert: false, lostId: 0 });
+// 主管距離掉下去的那一刻閃紅（每次被追近換一個 key 重播動畫）
+const hitId = ref(0);
 watch(
-  () => game.value.snapshot.value,
-  (s) => (fx.value = clockFx.update(s.tick, s.stunLeft, s.stun, performance.now())),
-  { immediate: true },
+  () => game.value.snapshot.value.chase,
+  (now, before) => {
+    if (before !== undefined && now < before - 0.5) hitId.value += 1;
+  },
 );
 const view = computed(() => {
   const { snapshot, locale } = game.value;
   const s = snapshot.value;
-  const shown = fx.value.shown;
-  const left = secondsToCall(shown);
-  const m = Math.floor(left / 60);
-  const sec = Math.floor(left % 60);
+  const left = secondsToFast(s.tick);
+  const sec = Math.ceil(left);
+  const chase = Math.round(s.chase);
   return {
     segment: s.segment,
-    clock: clockText(shown),
-    alert: fx.value.alert,
-    lost: fx.value.lostSeconds === null ? null : fmt(text.value.hud.delayed, { seconds: formatDecimal(fx.value.lostSeconds, locale, Number.isInteger(fx.value.lostSeconds) ? 0 : 1) }),
-    ratio: Math.max(0, Math.min(1, left / 90)),
-    left: `${m}:${String(sec).padStart(2, "0")}`,
-    urgent: left <= 10,
+    clock: clockText(s.tick),
+    fast: left > 0,
+    ratio: Math.max(0, Math.min(1, left / CLOCK.fastUntil)),
+    left: `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`,
+    urgent: left > 0 && left <= 10,
+    chase,
+    chaseColor: chase < CHASE.warnBelow ? "var(--office-alert)" : chase < 65 ? "var(--office-amber)" : "var(--stage-on)",
+    danger: chase < CHASE.warnBelow && s.phase === "running",
     score: formatNumber(s.score, locale),
     streak: s.streak > 1 ? 1 + Math.min(0.5, (s.streak - 1) * 0.1) : 0,
     coffee: s.coffee,
     headphones: s.headphones,
     dnd: s.dnd,
-    // 前方 2 秒內有障礙的線：在畫面上緣先提示（F2）
-    warnings: [...new Set(LAYOUT.obstacles.filter((o) => o.segment === s.segment && o.z > s.z && o.z <= s.z + s.speed * 2).map((o) => o.lane))],
+    // 前方 2 秒內有障礙的線：在畫面上緣先提示（F2）；低空障礙每條擋住的線都提示
+    warnings: [...new Set(LAYOUT.obstacles.filter((o) => o.segment === s.segment && o.z > s.z && o.z <= s.z + s.speed * 2).flatMap((o) => o.lanes))],
   };
 });
 const chip = {
@@ -94,31 +97,20 @@ const tone = { good: "var(--stage-on)", bad: "var(--stage-warn)", info: "var(--s
 
     <div class="absolute flex flex-col items-stretch" :style="{ left: '50%', top: u(12), transform: 'translateX(-50%)', width: u(168), gap: u(6) }">
       <div :style="{ background: 'var(--stage-text)', borderRadius: u(16), padding: u(4), boxShadow: `0 ${u(4)} 0 color-mix(in srgb, var(--palette-black) 25%, transparent)` }">
-        <div
-          :style="{ border: `${u(2)} solid var(--office-ink)`, borderRadius: u(12), padding: `${u(2)} ${u(6)} ${u(4)}`, textAlign: 'center' }"
-          :class="view.alert ? 'text-[var(--office-alert)]' : 'text-[var(--office-ink)]'"
-        >
-          <div class="tabular-nums" :aria-label="text.hud.clock" :style="{ fontSize: u(28), fontWeight: 900, lineHeight: 1.1, whiteSpace: 'nowrap' }" :data-alert="view.alert || undefined" data-testid="hud-clock">
+        <div class="text-[var(--office-ink)]" :style="{ border: `${u(2)} solid var(--office-ink)`, borderRadius: u(12), padding: `${u(2)} ${u(6)} ${u(4)}`, textAlign: 'center' }">
+          <div class="tabular-nums" :aria-label="text.hud.clock" :style="{ fontSize: u(28), fontWeight: 900, lineHeight: 1.1, whiteSpace: 'nowrap' }" data-testid="hud-clock">
             {{ view.clock }}
           </div>
         </div>
       </div>
-      <div class="flex items-center text-stage-text" :style="{ gap: u(6), fontSize: u(12), fontWeight: 700 }">
+      <div v-if="view.fast" class="flex items-center text-stage-text" :style="{ gap: u(6), fontSize: u(12), fontWeight: 700 }" data-testid="hud-fast">
         <span class="whitespace-nowrap">{{ text.hud.call }}</span>
         <div :style="{ flex: 1, height: u(10), borderRadius: u(5), background: 'color-mix(in srgb, var(--stage-text) 35%, transparent)', overflow: 'hidden' }">
           <div :style="{ width: `${view.ratio * 100}%`, height: '100%', background: view.urgent ? 'var(--office-alert)' : 'var(--office-amber)' }" />
         </div>
         <span class="tabular-nums" data-testid="hud-call">{{ view.left }}</span>
       </div>
-      <span
-        v-if="view.lost"
-        :key="fx.lostId"
-        class="ps-float self-center font-black"
-        role="status"
-        data-testid="hud-lost"
-        :style="{ fontSize: u(16), color: 'var(--office-alert)', background: 'var(--stage-text)', borderRadius: u(10), padding: `${u(2)} ${u(10)}`, whiteSpace: 'nowrap' }"
-        >{{ view.lost }}</span
-      >
+      <span v-else class="text-center text-stage-text" :style="{ fontSize: u(12), fontWeight: 700 }" data-testid="hud-ontime">{{ text.hud.ontime }}</span>
     </div>
 
     <div class="pointer-events-auto absolute flex flex-col" :style="{ right: u(12), top: u(14), gap: u(8) }">
@@ -136,6 +128,46 @@ const tone = { good: "var(--stage-on)", bad: "var(--stage-warn)", info: "var(--s
       <EscapeSoundButtons :labels="props.labels" />
     </div>
 
+    <!-- 主管距離低於 35：畫面邊緣泛紅 -->
+    <div v-if="view.danger" class="oe-danger absolute inset-0" data-testid="hud-danger" />
+    <!-- 主管距離條（設計稿 G1） -->
+    <div
+      :key="`chase-${hitId}`"
+      role="meter"
+      aria-valuemin="0"
+      aria-valuemax="100"
+      :aria-valuenow="view.chase"
+      :aria-label="fmt(text.hud.chaseAria, { value: view.chase })"
+      data-testid="hud-chase"
+      :data-value="view.chase"
+      class="absolute flex items-center text-stage-text"
+      :class="hitId > 0 ? 'oe-chase-hit' : ''"
+      :style="{
+        left: u(12),
+        right: u(12),
+        bottom: u(58),
+        gap: u(8),
+        padding: `${u(6)} ${u(10)}`,
+        borderRadius: u(16),
+        background: view.danger ? 'color-mix(in srgb, var(--office-alert) 80%, transparent)' : 'color-mix(in srgb, var(--stage-chip-base) 78%, transparent)',
+        fontSize: u(13),
+        fontWeight: 700,
+      }"
+    >
+      <svg :width="u(22)" :height="u(22)" viewBox="0 0 24 24" aria-hidden="true" :style="{ flex: 'none' }">
+        <circle cx="12" cy="10" r="7" fill="var(--office-skin)" stroke="var(--office-ink)" stroke-width="2" />
+        <path d="M7 9h4M13 9h4M9 14h6" stroke="var(--office-ink)" stroke-width="2" />
+      </svg>
+      <span class="whitespace-nowrap">{{ text.hud.chase }}</span>
+      <div class="relative" :style="{ flex: 1, height: u(12), borderRadius: u(6), background: 'color-mix(in srgb, var(--stage-text) 25%, transparent)' }">
+        <div class="absolute inset-y-0 left-0" :style="{ width: `${view.chase}%`, borderRadius: u(6), background: view.chaseColor, transition: 'width 0.25s' }" />
+        <div
+          class="absolute"
+          :style="{ left: `calc(${view.chase}% - ${u(9)})`, top: u(-5), width: u(18), height: u(22), borderRadius: u(6), background: 'var(--stage-text)', border: `${u(2)} solid var(--office-ink)`, transition: 'left 0.25s' }"
+        />
+      </div>
+      <span class="tabular-nums text-right" :style="{ minWidth: u(26) }">{{ view.chase }}</span>
+    </div>
     <div class="absolute flex flex-wrap items-end" :style="{ left: u(12), bottom: u(16), right: u(12), gap: u(6) }">
       <span v-if="view.streak" :style="{ ...chip, background: 'color-mix(in srgb, var(--stage-text) 92%, transparent)', color: 'var(--office-ink)' }" data-testid="hud-streak">
         {{ fmt(text.hud.streak, { value: view.streak.toFixed(1) }) }}

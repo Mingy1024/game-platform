@@ -1,3 +1,4 @@
+import { CHASE } from "./config";
 import type { SimEvent } from "./sim";
 
 /**
@@ -107,8 +108,16 @@ export function soundFor(event: SimEvent): OneShot | null {
       return event.item === "coffee" ? "pickup-coffee.mp3" : event.item === "headphones" ? "pickup-headphones.mp3" : "pickup-dnd.mp3";
     case "event":
       return "event.mp3";
-    case "answer":
-      return event.grade === 2 ? "answer-wrong.mp3" : "answer-right.mp3";
+    case "slide":
+      return "lane.mp3";
+    case "escape-step":
+      return "ui-click.mp3";
+    case "escape":
+      return event.success ? "answer-right.mp3" : "answer-wrong.mp3";
+    case "chase":
+      // 主管距離跌破 35：叮咚警示；其他被追近時是滴答聲（M4、M7）
+      if (event.distance < CHASE.warnBelow && event.distance - event.delta >= CHASE.warnBelow) return "chime.mp3";
+      return event.delta < 0 ? "delay-tick.mp3" : null;
     case "reader":
       return "reader.mp3";
     case "finish":

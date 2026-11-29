@@ -6,7 +6,7 @@ import { declineLeaderboard, joinLeaderboard } from "@/lib/games/office-escape/a
 import type { SaveOutcome } from "@/lib/games/office-escape/records";
 import { clockFromTenths } from "@/lib/games/office-escape/share-code";
 import type { Dictionary } from "@/lib/i18n/dictionaries";
-import { fmt, formatDecimal, formatNumber } from "@/lib/i18n/format";
+import { fmt, formatNumber } from "@/lib/i18n/format";
 
 /** 結算（C1–C3）：結局、總分、各項得分、紀錄、上榜詢問（歐盟）、分享與再玩一次 */
 const props = defineProps<{ outcome: SaveOutcome | null; newLines: number; base: Dictionary["preciseStop"] }>();
@@ -19,7 +19,7 @@ const ending = computed(() => (result.value?.hidden ? text.value.final.endings.h
 const multiplier = computed(() => (result.value ? { fast: 2, ontime: 1.5, overtime: 1 }[result.value.ending] : 1));
 const clock = computed(() => (result.value ? clockFromTenths(Math.round((result.value.clockTicks / 120) * 10)) : ""));
 const accent = computed(() => ({ fast: "var(--stage-on)", ontime: "var(--stage-accent)", overtime: "var(--stage-warn)" })[result.value?.ending ?? "ontime"]);
-const parts = computed(() => (["time", "graze", "event", "item"] as const).map((key) => ({ key, label: text.value.final.parts[key], value: result.value?.parts[key] ?? 0 })));
+const parts = computed(() => (["time", "graze", "event", "item", "chase"] as const).map((key) => ({ key, label: text.value.final.parts[key], value: result.value?.parts[key] ?? 0 })));
 
 const me = useMe();
 const consent = useExternalStore(subscribeConsent, readConsent, null);
@@ -62,7 +62,7 @@ const button = (background: string, shadow: string) => ({ minHeight: u(48), bord
         <CountUp :value="result.total" :locale="locale" />
       </span>
       <span :style="{ fontSize: u(14), fontWeight: 700, color: 'var(--stage-sub)' }" data-testid="ending-line">
-        {{ result.ending === "overtime" ? fmt(text.final.short, { seconds: formatDecimal(result.secondsShort ?? 0, locale) }) : fmt(text.final.clock, { time: clock }) }}
+        {{ result.ending === "overtime" ? fmt(text.final.short, { meters: formatNumber(result.metersLeft ?? 0, locale) }) : fmt(text.final.clock, { time: clock }) }}
         · {{ fmt(text.final.multiplier, { value: multiplier.toFixed(1) }) }}
       </span>
       <span

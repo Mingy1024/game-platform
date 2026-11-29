@@ -1,15 +1,15 @@
 <script setup lang="ts">
 import { u, useGame } from "~/games/office-escape/shared";
-import type { LinePool } from "@/lib/games/office-escape/route";
+import { EVENT } from "@/lib/games/office-escape/config";
+import type { Dir, LinePool } from "@/lib/games/office-escape/route";
 import { fmt, formatDecimal } from "@/lib/i18n/format";
 
 /**
- * 突發事件：放慢到 20%，3 秒內三選一（A5）。選項的順序每局隨機，第 1／2／3 個也能用鍵盤 1／2／3。
- * 對話框從說話的人（主管或同事）頭上冒出來（F6）；anchor 是頭頂在畫面上的位置（0–1），
- * 看不到人時（例如場景還沒建立）就放在選項上方。
+ * 滑動脫身（設計稿 G5、驗收 F6、R7）：放慢到 20%，2.5 秒內照順序滑完箭頭。
+ * 台詞從說話的人頭上冒出來；anchor 是頭頂在畫面上的位置（0–1），看不到人時放在箭頭上方。
+ * 滑動由遊戲畫面接收（這層不攔指標事件），電腦用方向鍵或 WASD。
  */
 const props = defineProps<{ anchor: { x: number; y: number } | null }>();
-const emit = defineEmits<{ answer: [position: number] }>();
 const game = useGame();
 const text = computed(() => game.value.text);
 const view = computed(() => {
@@ -20,11 +20,22 @@ const view = computed(() => {
   return {
     pool: event.pool as LinePool,
     prompt: line[0],
-    options: event.order.map((grade) => line[1 + grade]),
+    arrows: event.arrows,
+    progress: event.progress,
     left: s.eventLeft ?? 0,
   };
 });
-// 對話框的位置：下緣對齊頭頂，但不蓋到下方三個選項、也不頂到上方儀表
+const dirName = (dir: Dir) => {
+  const e = text.value.event;
+  return dir === "up" ? e.dirUp : dir === "down" ? e.dirDown : dir === "left" ? e.dirLeft : e.dirRight;
+};
+const PATHS: Record<Dir, string> = {
+  up: "M12 19V5M6 11l6-6 6 6",
+  down: "M12 5v14M6 13l6 6 6-6",
+  left: "M19 12H5M11 6l-6 6 6 6",
+  right: "M5 12h14M13 6l6 6-6 6",
+};
+// 對話框的位置：下緣對齊頭頂，但不蓋到下方的箭頭、也不頂到上方儀表
 const bubble = computed(() => {
   const a = props.anchor;
   if (!a) return null;
@@ -34,35 +45,34 @@ const bubble = computed(() => {
       position: "absolute" as const,
       left: u(16),
       right: u(16),
-      bottom: `clamp(${u(246)}, calc(${((1 - a.y) * 100).toFixed(2)}% + ${u(14)}), calc(100% - ${u(200)}))`,
+      bottom: `clamp(${u(270)}, calc(${((1 - a.y) * 100).toFixed(2)}% + ${u(14)}), calc(100% - ${u(200)}))`,
       transformOrigin: `${tail} 100%`,
     },
     tail: { left: tail },
   };
 });
-const keyStyle = {
-  display: "inline-flex",
-  alignItems: "center",
-  justifyContent: "center",
-  minWidth: u(26),
-  height: u(26),
-  padding: `0 ${u(6)}`,
-  borderRadius: u(7),
-  background: "var(--office-ink)",
-  color: "var(--stage-text)",
-  fontSize: u(13),
-  fontWeight: 700,
-};
+const RING = 2 * Math.PI * 15;
 </script>
 
 <template>
-  <div v-if="view" class="absolute inset-0 flex flex-col justify-end" data-no-brake data-testid="event-dialog" :style="{ padding: `${u(18)} ${u(16)} ${u(24)}`, gap: u(10) }">
+  <div v-if="view" class="pointer-events-none absolute inset-0" data-testid="event-dialog">
     <div class="absolute inset-0" style="background: color-mix(in srgb, var(--stage-vignette) 50%, transparent)" />
     <div
-      class="ps-plate-pop relative"
+      class="ps-plate-pop"
       data-testid="event-bubble"
       :data-anchored="bubble ? 'speaker' : 'fallback'"
-      :style="{ ...bubble?.box, background: 'var(--stage-text)', borderRadius: u(20), padding: `${u(12)} ${u(16)}`, color: 'var(--office-ink)', boxShadow: `0 ${u(5)} 0 color-mix(in srgb, var(--palette-black) 25%, transparent)` }"
+      :style="{
+        position: 'absolute',
+        left: u(16),
+        right: u(16),
+        bottom: u(270),
+        ...bubble?.box,
+        background: 'var(--stage-text)',
+        borderRadius: u(20),
+        padding: `${u(10)} ${u(14)}`,
+        color: 'var(--office-ink)',
+        boxShadow: `0 ${u(5)} 0 color-mix(in srgb, var(--palette-black) 25%, transparent)`,
+      }"
     >
       <span
         v-if="bubble"
@@ -70,36 +80,59 @@ const keyStyle = {
         class="absolute"
         :style="{ ...bubble.tail, bottom: `-${u(8)}`, width: u(18), height: u(18), background: 'var(--stage-text)', transform: 'rotate(45deg)', borderRadius: u(3) }"
       />
-      <div class="flex items-center justify-between" :style="{ gap: u(8), fontSize: u(13), fontWeight: 700, color: 'var(--stage-primary-deep)' }">
-        <span>{{ text.event.title }} · {{ text.event.from[view.pool] }}</span>
-        <span class="tabular-nums" data-testid="event-timer">{{ fmt(text.event.timer, { seconds: formatDecimal(view.left, game.locale) }) }}</span>
-      </div>
-      <p :style="{ fontSize: u(22), fontWeight: 900, lineHeight: 1.3, marginTop: u(4) }" data-testid="event-prompt">{{ view.prompt }}</p>
-      <div :style="{ height: u(6), borderRadius: u(3), background: 'var(--office-paper)', marginTop: u(8), overflow: 'hidden' }">
-        <div :style="{ width: `${(view.left / 3) * 100}%`, height: '100%', background: view.left < 1 ? 'var(--office-alert)' : 'var(--office-orange)' }" />
-      </div>
+      <div :style="{ fontSize: u(13), fontWeight: 700, color: 'var(--stage-primary-deep)' }" data-testid="event-from">{{ text.event.from[view.pool] }}</div>
+      <p :style="{ fontSize: u(19), fontWeight: 900, lineHeight: 1.4, marginTop: u(2) }" data-testid="event-prompt">「{{ view.prompt }}」</p>
     </div>
-    <button
-      v-for="(option, index) in view.options"
-      :key="index"
-      type="button"
-      :data-testid="`event-option-${index}`"
-      class="relative flex w-full cursor-pointer items-center text-left font-bold"
-      :style="{
-        gap: u(12),
-        minHeight: u(56),
-        padding: `${u(8)} ${u(14)}`,
-        borderRadius: u(16),
-        border: `${u(2)} solid var(--office-ink)`,
-        background: 'var(--stage-text)',
-        color: 'var(--office-ink)',
-        fontSize: u(17),
-        lineHeight: 1.3,
-      }"
-      @click="emit('answer', index)"
-    >
-      <span :style="keyStyle">{{ index + 1 }}</span>
-      <span class="min-w-0 flex-1">{{ option }}</span>
-    </button>
+
+    <div class="absolute flex flex-col items-center" :style="{ left: u(16), right: u(16), bottom: u(110), gap: u(14) }">
+      <div class="flex w-full items-center justify-between text-stage-text" :style="{ fontWeight: 700, gap: u(8) }">
+        <span :style="{ fontSize: u(16) }">{{ text.event.prompt }}</span>
+        <span class="flex items-center" :style="{ gap: u(8), fontSize: u(15) }">
+          <svg :width="u(34)" :height="u(34)" viewBox="0 0 36 36" aria-hidden="true">
+            <circle cx="18" cy="18" r="15" fill="none" stroke="color-mix(in srgb, var(--stage-text) 30%, transparent)" stroke-width="5" />
+            <circle
+              cx="18"
+              cy="18"
+              r="15"
+              fill="none"
+              :stroke="view.left < 1 ? 'var(--office-alert)' : 'var(--office-amber)'"
+              stroke-width="5"
+              stroke-linecap="round"
+              transform="rotate(-90 18 18)"
+              :stroke-dasharray="`${(RING * view.left) / EVENT.limitSeconds} ${RING}`"
+            />
+          </svg>
+          <span class="tabular-nums" data-testid="event-timer">{{ fmt(text.event.timer, { seconds: formatDecimal(view.left, game.locale) }) }}</span>
+        </span>
+      </div>
+      <ol class="flex" :style="{ gap: u(14) }">
+        <li
+          v-for="(dir, index) in view.arrows"
+          :key="index"
+          role="img"
+          :aria-label="fmt(text.event.stepAria, { n: index + 1, dir: dirName(dir) })"
+          :data-testid="`event-arrow-${index}`"
+          :data-dir="dir"
+          :data-state="index < view.progress ? 'done' : index === view.progress ? 'current' : 'todo'"
+          class="flex items-center justify-center"
+          :style="{
+            width: u(64),
+            height: u(64),
+            minWidth: '56px',
+            minHeight: '56px',
+            borderRadius: u(18),
+            border: `${u(3)} solid ${index < view.progress ? 'var(--stage-on)' : index === view.progress ? 'var(--office-orange)' : 'var(--office-ink)'}`,
+            background: index < view.progress ? 'color-mix(in srgb, var(--stage-on) 25%, var(--stage-text))' : 'var(--stage-text)',
+            transform: index === view.progress ? 'scale(1.08)' : 'none',
+            transition: 'transform 0.12s, background 0.12s',
+            boxShadow: `0 ${u(4)} 0 color-mix(in srgb, var(--palette-black) 25%, transparent)`,
+          }"
+        >
+          <svg :width="u(34)" :height="u(34)" viewBox="0 0 24 24" fill="none" stroke="var(--office-ink)" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path :d="PATHS[dir]" />
+          </svg>
+        </li>
+      </ol>
+    </div>
   </div>
 </template>

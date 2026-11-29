@@ -151,11 +151,12 @@ describe("P 待上傳的狀態（冪等的取高分，不需要批次代碼）",
 });
 
 describe("J4 J7 成績代碼", () => {
-  const run = { dateKey: "2026-11-22", newRecord: true, ending: "fast" as const, hidden: false, clockTicks: 47 * 120, parts: { time: 2000, graze: 105, event: 400, item: 40 } };
-  it("編碼後解碼，總分用計分規則重算（×2.0）", () => {
+  const run = { dateKey: "2026-11-22", newRecord: true, ending: "fast" as const, hidden: false, clockTicks: 47 * 120, parts: { time: 2000, graze: 105, event: 300, item: 40, chase: 500 } };
+  it("編碼後解碼，總分用計分規則重算（×2.0，含主管距離分）", () => {
     const code = encodeRun(toSharedRun(run));
     const decoded = decodeRun(code)!;
-    expect(decoded).toMatchObject({ dateKey: "2026-11-22", ending: "fast", hidden: false, newRecord: true, clockTenths: 470, total: 5090 });
+    expect(decoded).toMatchObject({ dateKey: "2026-11-22", ending: "fast", hidden: false, newRecord: true, clockTenths: 470, total: 5890 });
+    expect(decoded.parts.chase).toBe(500);
     expect(clockFromTenths(decoded.clockTenths)).toBe("18:00:47");
   });
   it("被改過、格式不對、結局和時鐘對不上都回傳 null，不丟錯誤", () => {
@@ -166,7 +167,26 @@ describe("J4 J7 成績代碼", () => {
     expect(decodeRun("x".repeat(100))).toBeNull();
     expect(decodeRun(encodeRun({ ...toSharedRun(run), ending: "fast", clockTenths: 700 }))).toBeNull();
     expect(decodeRun(encodeRun({ ...toSharedRun(run), ending: "overtime", hidden: true, clockTenths: 950 }))).toBeNull();
-    expect(decodeRun(encodeRun({ ...toSharedRun(run), ending: "overtime", hidden: false, clockTenths: 900 }))?.total).toBe(2545);
+    // 第 2 版：加班（被主管追上）不限時間
+    expect(decodeRun(encodeRun({ ...toSharedRun(run), ending: "overtime", hidden: false, clockTenths: 300 }))?.total).toBe(2945);
+  });
+  it("第 1 版的舊分享連結照樣能解：主管距離分當 0，加班仍要超過 90 秒", () => {
+    const v1 = (ending: number, tenths: number) => {
+      const bytes = new Uint8Array(15);
+      const view = new DataView(bytes.buffer);
+      view.setUint8(0, 1);
+      view.setUint8(1, ending << 2);
+      view.setUint16(2, 325);
+      view.setUint16(4, tenths);
+      [2000, 105, 400, 40].forEach((value, i) => view.setUint16(6 + i * 2, value));
+      let sum = 0x3c;
+      for (let i = 0; i < 14; i++) sum = (sum * 31 + bytes[i]) & 0xff;
+      bytes[14] = sum;
+      return btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    };
+    expect(decodeRun(v1(0, 470))).toMatchObject({ ending: "fast", total: 5090, parts: { chase: 0 } });
+    expect(decodeRun(v1(2, 950))?.ending).toBe("overtime");
+    expect(decodeRun(v1(2, 300))).toBeNull();
   });
 });
 
@@ -175,7 +195,11 @@ describe("M 音效混音", () => {
     expect(new Set(SOUND_FILES).size).toBe(SOUND_FILES.length);
     expect(soundFor({ type: "lane", to: 1 })).toBe("lane.mp3");
     expect(soundFor({ type: "pickup", item: "dnd", id: 1 })).toBe("pickup-dnd.mp3");
-    expect(soundFor({ type: "answer", grade: 2, points: 0 })).toBe("answer-wrong.mp3");
+    expect(soundFor({ type: "escape", success: false, points: 0, reason: "wrong" })).toBe("answer-wrong.mp3");
+    expect(soundFor({ type: "escape", success: true, points: 300 })).toBe("answer-right.mp3");
+    expect(soundFor({ type: "chase", distance: 30, delta: -25 })).toBe("chime.mp3");
+    expect(soundFor({ type: "chase", distance: 60, delta: -25 })).toBe("delay-tick.mp3");
+    expect(soundFor({ type: "slide" })).toBe("lane.mp3");
     expect(endingSound("fast", true)).toBe("ending-hidden.mp3");
     expect(grazeRate(1)).toBe(1);
     expect(grazeRate(5)).toBeGreaterThan(grazeRate(2));
@@ -279,7 +303,7 @@ describe("K 台詞與 SEO", () => {
       expect(meta.description).toBe(dictionaries[locale].officeEscape.metaDescription);
       expect(meta.canonical).toContain("/games/office-escape");
     }
-    const code = encodeRun(toSharedRun({ dateKey: "2026-11-22", newRecord: false, ending: "ontime", hidden: false, clockTicks: 80 * 120, parts: { time: 1000, graze: 0, event: 300, item: 0 } }));
+    const code = encodeRun(toSharedRun({ dateKey: "2026-11-22", newRecord: false, ending: "ontime", hidden: false, clockTicks: 80 * 120, parts: { time: 1000, graze: 0, event: 300, item: 0, chase: 0 } }));
     const shared = sharedMetadata("en", "office-escape", code);
     expect(shared.noindex).toBe(true);
     expect(JSON.stringify(shared.openGraph)).toContain(`/en/games/office-escape/r/${code}/card`);

@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { applyAction, autopilotAction, playAutopilot } from "../autopilot";
-import { CLOCK, MOVE, SEGMENTS, SEGMENT_COUNT, STEP, TICKS_PER_SECOND } from "../config";
-import { JUMPABLE, LAYOUT, rollRun, segmentSpeed, openDoorLane, gazeLane } from "../route";
-import { clockText, endingFor, eventPoints, grazeMultiplier, grazePoints, multiplierFor, secondsShort, timeScore, totalScore } from "../scoring";
+import { CHASE, CLOCK, EVENT, MOVE, SEGMENTS, SEGMENT_COUNT, STEP, STOP_BEFORE_M, TICKS_PER_SECOND } from "../config";
+import { JUMPABLE, LAYOUT, MOVING, SLIDEABLE, obstacleAt, rollRun, segmentSpeed, openDoorLane, gazeLane, type Dir } from "../route";
+import { chasePoints, clockText, endingFor, escapePoints, grazeMultiplier, grazePoints, metersLeft, multiplierFor, timeScore, totalScore } from "../scoring";
 import { GameSession } from "../session";
 import { Sim } from "../sim";
 
@@ -39,6 +39,16 @@ describe("B2 B3 換線與跳躍", () => {
     expect(sim.x).toBeLessThan(1);
     sim.step();
     expect(sim.x).toBe(1);
+  });
+  it("換線途中按跳不會被吃掉：換完線馬上起跳", () => {
+    const sim = new Sim(rollRun(1));
+    sim.moveLane(1);
+    for (let i = 0; i < 5; i++) sim.step();
+    sim.jump();
+    expect(sim.jumpTick).toBe(0);
+    for (let i = 0; i < 13; i++) sim.step();
+    expect(sim.x).toBe(1);
+    expect(sim.jumpTick).toBeGreaterThan(0);
   });
   it("跳躍滯空 0.5 秒；跳躍中不能換線，落地才能再跳", () => {
     const sim = new Sim(rollRun(1));
@@ -87,7 +97,7 @@ describe("B4 固定步進、可重現", () => {
 });
 
 describe("B5 B6 B8 撞到東西", () => {
-  it("B5 撞到搭話同事：停 1.5 秒（180 步）、連段歸零；時鐘照走", () => {
+  it("B5 撞到搭話同事：停 1.5 秒（180 步）、連段歸零、主管距離 −30；時鐘照走、停在同事前面", () => {
     const o = firstOf("chatter");
     const sim = new Sim(rollRun(1));
     placeBefore(sim, o.z, o.lane);
@@ -95,18 +105,21 @@ describe("B5 B6 B8 撞到東西", () => {
     sim.step();
     expect(sim.stun).toMatchObject({ kind: "held", left: sec(1.5) });
     expect(sim.grazeStreak).toBe(0);
-    expect(sim.heldByColleague).toBe(true);
+    expect(sim.mistakes).toBe(1);
+    expect(sim.chase).toBe(CHASE.start - CHASE.held);
+    expect(sim.z).toBeCloseTo(o.z - STOP_BEFORE_M, 6);
     const before = sim.tick;
     for (let i = 0; i < sec(1.5); i++) sim.step();
     expect(sim.stun).toBeNull();
     expect(sim.tick - before).toBe(sec(1.5));
   });
-  it("B6 撞到清潔推車：跌倒 1 秒", () => {
+  it("B6 撞到清潔推車：跌倒 1 秒、主管距離 −25", () => {
     const o = LAYOUT.obstacles.find((x) => x.kind === "cart")!;
     const sim = new Sim(rollRun(1));
     placeBefore(sim, o.z, o.lane);
     sim.step();
     expect(sim.stun).toMatchObject({ kind: "trip", left: sec(1) });
+    expect(sim.chase).toBe(CHASE.start - CHASE.trip);
   });
   it("B8 紙箱可以跳過，同事和推車不行", () => {
     const box = firstOf("box");
@@ -116,7 +129,7 @@ describe("B5 B6 B8 撞到東西", () => {
     sim.step();
     expect(sim.stun).toBeNull();
     expect(JUMPABLE.has("box") && JUMPABLE.has("chair")).toBe(true);
-    expect(["chatter", "copier", "cart", "commuter"].some((k) => JUMPABLE.has(k as never))).toBe(false);
+    expect(["chatter", "copier", "cart", "commuter", "board", "banner", "rope", "crosser", "pusher", "walker"].some((k) => JUMPABLE.has(k as never))).toBe(false);
     const cart = LAYOUT.obstacles.find((x) => x.kind === "cart")!;
     const sim2 = new Sim(rollRun(1));
     placeBefore(sim2, cart.z, cart.lane);
@@ -136,7 +149,12 @@ describe("B5 B6 B8 撞到東西", () => {
 
 describe("B7 電梯門", () => {
   const door = LAYOUT.doors[0];
-  it("沒擠進開著的門：等 4 秒", () => {
+  it("電梯在第 3 段盡頭只有一排（段尾在車廂裡）", () => {
+    expect(LAYOUT.doors).toHaveLength(1);
+    const seg = LAYOUT.segments[2];
+    expect(seg.start + seg.length - door.z).toBe(2);
+  });
+  it("沒擠進開著的那部：等下一班 4 秒、主管距離 −35，停在門前", () => {
     const sim = new Sim(rollRun(1));
     placeBefore(sim, door.z, 0);
     const open = openDoorLane(door, (sim.tick + 1) / TICKS_PER_SECOND);
@@ -144,6 +162,8 @@ describe("B7 電梯門", () => {
     placeBefore(sim, door.z, lane);
     sim.step();
     expect(sim.stun).toMatchObject({ kind: "door", left: sec(4) });
+    expect(sim.chase).toBe(CHASE.start - CHASE.door);
+    expect(sim.z).toBeCloseTo(door.z - STOP_BEFORE_M, 6);
   });
   it("擠進開著的那條線：不損失", () => {
     const sim = new Sim(rollRun(1));
@@ -156,7 +176,7 @@ describe("B7 電梯門", () => {
   });
 });
 
-describe("B9 B11 B12 主管視線與突發事件", () => {
+describe("B9 B11 B12 專案經理視線與滑動脫身", () => {
   const zone = LAYOUT.gazes[0];
   function intoGaze() {
     const sim = new Sim(rollRun(5));
@@ -168,12 +188,17 @@ describe("B9 B11 B12 主管視線與突發事件", () => {
     sim.x = lane;
     return { sim, lane };
   }
-  it("B9 視線掃到玩家：該段第一次是突發事件，同一段之後改成停 1 秒", () => {
+  /** 照順序滑完脫身箭頭 */
+  const escape = (sim: Sim) => {
+    for (const dir of [...sim.event!.dialogue.arrows]) sim.swipe(dir);
+  };
+  it("B9 視線掃到玩家：該段第一次是滑動脫身，同一段之後改成停 1 秒", () => {
     const { sim } = intoGaze();
     sim.step();
     expect(sim.event?.pool).toBe("boss");
     expect(sim.calledByBoss).toBe(true);
-    sim.answer(0);
+    escape(sim);
+    expect(sim.event).toBeNull();
     const second = LAYOUT.gazes[1];
     sim.z = second.z + 0.5;
     const lane = gazeLane(second, sim.clockSeconds);
@@ -190,19 +215,38 @@ describe("B9 B11 B12 主管視線與突發事件", () => {
     expect(sim.dnd).toBe(false);
     expect(sim.calledByBoss).toBe(false);
   });
-  it("B12 選錯得 0 分且時鐘再往前跳 5 秒；選最佳 +300、普通 +100（C4）", () => {
-    const grades = [0, 1, 2].map((grade) => {
-      const { sim } = intoGaze();
-      sim.step();
-      const pos = sim.event!.dialogue.order.indexOf(grade);
-      const before = sim.tick;
-      sim.answer(pos);
-      return { event: sim.parts.event, jump: sim.tick - before };
-    });
-    expect(grades).toEqual([{ event: 300, jump: 0 }, { event: 100, jump: 0 }, { event: 0, jump: sec(5) }]);
-    expect([0, 1, 2].map(eventPoints)).toEqual([300, 100, 0]);
+  it("B12 脫身成功 +300、主管距離 +10；滑錯一個立刻失敗：0 分、被拉住 1.5 秒、主管距離 −30；時鐘都不跳（C4）", () => {
+    const ok = intoGaze().sim;
+    ok.step();
+    ok.chase = 50;
+    const before = ok.tick;
+    escape(ok);
+    expect(ok.parts.event).toBe(300);
+    expect(ok.chase).toBe(60);
+    expect(ok.tick).toBe(before);
+    expect(ok.stun).toBeNull();
+
+    const bad = intoGaze().sim;
+    bad.step();
+    const first = bad.event!.dialogue.arrows[0];
+    const wrong = (["up", "down", "left", "right"] as Dir[]).find((d) => d !== first)!;
+    bad.swipe(wrong);
+    expect(bad.event).toBeNull();
+    expect(bad.parts.event).toBe(0);
+    expect(bad.stun).toMatchObject({ kind: "held", left: sec(1.5) });
+    expect(bad.chase).toBe(CHASE.start - CHASE.escapeFail);
+    expect(bad.mistakes).toBe(1);
+    expect([escapePoints(true), escapePoints(false)]).toEqual([300, 0]);
   });
-  it("B11 事件出現時世界放慢到 20%，3 秒內沒回答算選錯", () => {
+  it("脫身中不能換線、跳或滑行", () => {
+    const { sim, lane } = intoGaze();
+    sim.step();
+    sim.moveLane(lane === 1 ? -1 : 1);
+    sim.jump();
+    sim.slide();
+    expect([sim.lane, sim.jumpTick, sim.slideTick]).toEqual([lane, 0, 0]);
+  });
+  it("B11 脫身出現時世界放慢到 20%，2.5 秒內沒滑完算失敗", () => {
     const session = new GameSession(5);
     session.depart();
     session.sim.segment = 1;
@@ -218,28 +262,34 @@ describe("B9 B11 B12 主管視線與突發事件", () => {
     // 放慢到 20%：真實 1 秒只前進約 0.2 秒的距離
     expect(session.sim.z - z0).toBeCloseTo(0.2 * session.sim.speed, 0);
     expect(session.getSnapshot().event).not.toBeNull();
-    for (let i = 0; i < 8; i++) session.update(0.25);
+    for (let i = 0; i < 6; i++) session.update(0.25);
     expect(session.getSnapshot().event).toBeNull();
     expect(session.sim.parts.event).toBe(0);
+    expect(session.sim.stun?.kind).toBe("held");
+    expect(EVENT.limitSeconds).toBe(2.5);
   });
 });
 
 describe("B10 時鐘與結局", () => {
-  it("時鐘 18:00:00 起算；走過 18:01:30 還沒出門就被攔下", () => {
+  it("時鐘 18:00:00 起算；沒有點名截止：過了 18:01:30 照樣能跑，出門算準時下班", () => {
     const sim = new Sim(rollRun(1));
     expect(clockText(0)).toBe("18:00:00");
-    sim.tick = CLOCK.callAt * TICKS_PER_SECOND;
+    sim.tick = 120 * TICKS_PER_SECOND;
+    sim.z = LAYOUT.total - 0.001;
+    sim.segment = 3;
     sim.step();
-    expect(sim.caught).toBe(true);
-    expect(sim.result?.ending).toBe("overtime");
+    expect(sim.caught).toBe(false);
+    expect(sim.result?.ending).toBe("ontime");
     expect(clockText(90 * TICKS_PER_SECOND)).toBe("18:01:30");
+    expect("callAt" in CLOCK).toBe(false);
   });
 });
 
 describe("B14 B15 路線", () => {
   it("B14 每一排至少留一條沒有擋路的線；第 1 段約每 2 秒一排、第 4 段約每 1.2 秒一排", () => {
     const rows = new Map<number, number[]>();
-    for (const o of LAYOUT.obstacles) rows.set(o.z, [...(rows.get(o.z) ?? []), o.lane]);
+    // 低空障礙可以滑過去，不算擋路
+    for (const o of LAYOUT.obstacles) if (!SLIDEABLE.has(o.kind)) rows.set(o.z, [...(rows.get(o.z) ?? []), ...o.lanes]);
     for (const [, lanes] of rows) expect(new Set(lanes).size).toBeLessThanOrEqual(2);
     const gap = (segment: number) => {
       const zs = [...new Set(LAYOUT.obstacles.filter((o) => o.segment === segment).map((o) => o.z))].sort((a, b) => a - b);
@@ -256,7 +306,8 @@ describe("B14 B15 路線", () => {
       const result = playAutopilot(sim);
       expect(result?.ending, `seed ${seed}`).toBe("fast");
       expect(sim.stun).toBeNull();
-      expect(sim.heldByColleague).toBe(false);
+      expect(sim.mistakes).toBe(0);
+      expect(result?.hidden).toBe(true);
     }
   });
   it("B17 穿過旋轉門前還沒下班", () => {
@@ -287,7 +338,8 @@ describe("C2 C3 擦身閃避", () => {
     expect([1, 2, 6].map(grazePoints)).toEqual([50, 55, 75]);
   });
   it("橫向距離小於 0.3 個線寬（碰撞邊緣外）才算擦身，剛好 0.3 不算；撞到會歸零連段", () => {
-    const o = firstOf("chatter");
+    // 用同一排只有它一個的同事，旁邊沒有別的障礙
+    const o = LAYOUT.obstacles.find((x) => x.kind === "chatter" && LAYOUT.obstacles.filter((y) => y.z === x.z).length === 1 && x.lane !== -1)!;
     const at = (dx: number) => {
       const sim = new Sim(rollRun(1));
       placeBefore(sim, o.z, o.lane);
@@ -318,49 +370,54 @@ describe("C5 C6 C7 C8 道具、倍率、總分", () => {
     sim.step();
     expect(sim.parts.item).toBe(20);
   });
-  it("C6 倍率邊界：剛好 60.0 秒 ×2.0、剛好 90.0 秒 ×1.5、超過 ×1.0", () => {
+  it("C6 倍率邊界：剛好 60.0 秒 ×2.0、之後都是 ×1.5；×1.0 只有被主管追上", () => {
     expect(endingFor(sec(60))).toBe("fast");
     expect(endingFor(sec(60) + 1)).toBe("ontime");
     expect(endingFor(sec(90))).toBe("ontime");
-    expect(endingFor(sec(90) + 1)).toBe("overtime");
+    expect(endingFor(sec(300))).toBe("ontime");
     expect(["fast", "ontime", "overtime"].map((e) => multiplierFor(e as never))).toEqual([2, 1.5, 1]);
   });
-  it("C7 總分＝（時間＋閃避＋事件＋道具）× 倍率，四捨五入", () => {
-    expect(totalScore({ time: 2000, graze: 105, event: 400, item: 40 }, "fast")).toBe(5090);
-    expect(totalScore({ time: 1, graze: 0, event: 0, item: 0 }, "ontime")).toBe(2);
-    expect(totalScore({ time: 3, graze: 0, event: 0, item: 0 }, "ontime")).toBe(5);
+  it("C7 總分＝（時間＋閃避＋脫身＋道具＋主管距離）× 倍率，四捨五入；主管距離分＝剩下距離 × 5", () => {
+    expect(totalScore({ time: 2000, graze: 105, event: 300, item: 40, chase: 500 }, "fast")).toBe(5890);
+    expect(totalScore({ time: 1, graze: 0, event: 0, item: 0, chase: 0 }, "ontime")).toBe(2);
+    expect(totalScore({ time: 3, graze: 0, event: 0, item: 0, chase: 0 }, "ontime")).toBe(5);
+    expect([chasePoints(100), chasePoints(62.4), chasePoints(0)]).toEqual([500, 312, 0]);
   });
-  it("C8 差 N 秒就衝出大門：進位到 0.1 秒", () => {
-    expect(secondsShort(10, 6)).toBe(1.7);
-    expect(secondsShort(6, 6)).toBe(1);
+  it("C8 離大門還有 N 公尺：進位到整數公尺", () => {
+    expect([metersLeft(41.2), metersLeft(41), metersLeft(-1)]).toEqual([42, 41, 0]);
   });
   it("C10 手算範例：自動駕駛種子 1 的總分等於各項加總乘倍率", () => {
     const result = playAutopilot(new Sim(rollRun(1)))!;
-    const sum = result.parts.time + result.parts.graze + result.parts.event + result.parts.item;
+    expect(result.parts.chase).toBe(500);
+    const sum = result.parts.time + result.parts.graze + result.parts.event + result.parts.item + result.parts.chase;
     expect(result.total).toBe(Math.round(sum * 2));
     expect(result.segmentTicks).toHaveLength(SEGMENT_COUNT);
   });
 });
 
 describe("C9 隱藏結局", () => {
-  it("沒被叫住也沒被拉住就出門才算；被拉住或被叫住不算", () => {
-    const sim = new Sim(rollRun(1));
-    sim.z = LAYOUT.total - 0.001;
-    sim.segment = 3;
-    sim.step();
-    expect(sim.result?.hidden).toBe(true);
-    const held = new Sim(rollRun(1));
-    held.heldByColleague = true;
-    held.z = LAYOUT.total - 0.001;
-    held.segment = 3;
-    held.step();
-    expect(held.result?.hidden).toBe(false);
-    const called = new Sim(rollRun(1));
-    called.calledByBoss = true;
-    called.z = LAYOUT.total - 0.001;
-    called.segment = 3;
-    called.step();
-    expect(called.result?.hidden).toBe(false);
+  it("全程零失誤出門才算；任何一次失誤（撞到、被拉住、沒擠上電梯、脫身失敗）都不算", () => {
+    const finish = (mistakes: number) => {
+      const sim = new Sim(rollRun(1));
+      sim.mistakes = mistakes;
+      sim.z = LAYOUT.total - 0.001;
+      sim.segment = 3;
+      sim.step();
+      return sim.result!;
+    };
+    expect(finish(0).hidden).toBe(true);
+    expect(finish(1).hidden).toBe(false);
+    // 勿擾模式擋掉的事件不算失誤
+    const blocked = new Sim(rollRun(5));
+    blocked.dnd = true;
+    blocked.segment = 1;
+    blocked.z = LAYOUT.gazes[0].z + 0.5;
+    blocked.tick = sec(10);
+    const lane = gazeLane(LAYOUT.gazes[0], blocked.clockSeconds);
+    blocked.lane = lane;
+    blocked.x = lane;
+    blocked.step();
+    expect(blocked.mistakes).toBe(0);
   });
 });
 
@@ -387,11 +444,14 @@ describe("D 路線與隨機", () => {
       for (const pool of ["coworker", "boss", "group"] as const) {
         expect(run.dialogues[pool].line).toBeGreaterThanOrEqual(0);
         expect(run.dialogues[pool].line).toBeLessThan(20);
-        expect([...run.dialogues[pool].order].sort()).toEqual([0, 1, 2]);
+        // 脫身箭頭：第 1、2、3 段依序 2、3、4 個，相鄰兩個不重複
+        const arrows = run.dialogues[pool].arrows;
+        expect(arrows).toHaveLength({ coworker: 2, boss: 3, group: 4 }[pool]);
+        expect(arrows.every((dir, i) => i === 0 || dir !== arrows[i - 1])).toBe(true);
       }
     }
   });
-  it("自動駕駛會在突發事件選最佳", () => {
+  it("自動駕駛會照箭頭滑完脫身", () => {
     const sim = new Sim(rollRun(8));
     const result = playAutopilot(sim);
     expect(result?.parts.event).toBeGreaterThanOrEqual(0);
@@ -446,5 +506,126 @@ describe("B16 D7 第 4 段與讀卡機", () => {
       return session.sim.z - z;
     };
     expect(run(true)).toBeGreaterThan(run(false) * 3);
+  });
+});
+
+describe("R 2026-11-29 改版：主管追趕、滑行、會動的障礙", () => {
+  it("R2 主管距離：開局 100，沒被耽誤時每秒 +4、最多 100；擦身 +3", () => {
+    const sim = new Sim(rollRun(1));
+    expect(sim.chase).toBe(CHASE.start);
+    sim.chase = 50;
+    for (let i = 0; i < sec(1); i++) sim.step();
+    expect(sim.chase).toBeCloseTo(54, 5);
+    sim.chase = 99.99;
+    for (let i = 0; i < sec(1); i++) sim.step();
+    expect(sim.chase).toBe(100);
+  });
+  it("R2 主管距離歸零立刻被追上：加班結局，顯示離大門還有幾公尺", () => {
+    const o = firstOf("chatter");
+    const sim = new Sim(rollRun(1));
+    placeBefore(sim, o.z, o.lane);
+    sim.chase = 20;
+    sim.step();
+    expect(sim.caught).toBe(true);
+    expect(sim.result?.ending).toBe("overtime");
+    expect(sim.result?.metersLeft).toBe(metersLeft(LAYOUT.total - sim.z));
+    expect(sim.result?.parts.chase).toBe(0);
+  });
+  /** 在第 1 段開頭的空地上連續撞到東西（把障礙擺在玩家前面），回傳是否被追上 */
+  function bumps(count: number, gapSeconds: number) {
+    const sim = new Sim(rollRun(1));
+    const box = firstOf("box");
+    for (let k = 0; k < count && !sim.over; k++) {
+      placeBefore(sim, box.z, box.lane);
+      (sim as unknown as { consumed: Set<number> }).consumed.delete(box.id);
+      sim.step();
+      for (let i = 0; i < sec(gapSeconds) && !sim.over; i++) {
+        sim.z = Math.min(sim.z, box.z - 1);
+        sim.step();
+      }
+    }
+    return sim;
+  }
+  it("R3 兩秒內連撞 4 次一定被追上（被追近後 2 秒內不會拉開）；每次隔 10 秒以上撞 10 次也不會", () => {
+    expect(bumps(3, 2).caught).toBe(false);
+    expect(bumps(4, 2).caught).toBe(true);
+    expect(bumps(4, 1).caught).toBe(true);
+    expect(bumps(10, 10).caught).toBe(false);
+    expect(CHASE.regainDelay).toBe(2);
+  });
+  it("R4 滑行 0.6 秒；滑行中不能換線或跳，跳躍中不能滑；換線途中按滑行，換完線馬上滑", () => {
+    const sim = new Sim(rollRun(1));
+    sim.slide();
+    expect(sim.slideTick).toBe(1);
+    sim.moveLane(1);
+    sim.jump();
+    expect([sim.lane, sim.jumpTick]).toEqual([0, 0]);
+    let steps = 0;
+    while (sim.slideTick > 0) {
+      sim.step();
+      steps++;
+    }
+    expect(steps).toBe(sec(MOVE.slideSeconds));
+    sim.jump();
+    sim.slide();
+    expect(sim.slideTick).toBe(0);
+    const queued = new Sim(rollRun(1));
+    queued.moveLane(1);
+    for (let i = 0; i < 5; i++) queued.step();
+    queued.slide();
+    expect(queued.slideTick).toBe(0);
+    for (let i = 0; i < 13; i++) queued.step();
+    expect(queued.slideTick).toBeGreaterThan(0);
+  });
+  it("R5 低空障礙（長桌板、布條、欄杆）只能滑過去，跳不過；各段都有", () => {
+    for (const kind of ["board", "banner", "rope"] as const) {
+      const o = LAYOUT.obstacles.find((x) => x.kind === kind)!;
+      expect(o, kind).toBeDefined();
+      expect(SLIDEABLE.has(kind)).toBe(true);
+      expect(o.lanes.length).toBe(kind === "banner" ? 3 : 2);
+      const slide = new Sim(rollRun(1));
+      placeBefore(slide, o.z, o.lanes[0]);
+      slide.slideTick = sec(0.3);
+      slide.step();
+      expect(slide.stun, `${kind} 滑過`).toBeNull();
+      const jump = new Sim(rollRun(1));
+      placeBefore(jump, o.z, o.lanes[0]);
+      jump.jumpTick = sec(0.25);
+      jump.step();
+      expect(jump.stun?.kind, `${kind} 跳不過`).toBe("trip");
+    }
+    expect(LAYOUT.obstacles.find((o) => o.kind === "board")?.segment).toBe(0);
+    expect(LAYOUT.obstacles.find((o) => o.kind === "banner")?.segment).toBe(1);
+    expect(LAYOUT.obstacles.find((o) => o.kind === "rope")?.segment).toBe(3);
+  });
+  it("R6 會動的障礙：判定時在目標線上；開始時在別處；只看玩家位置（同一局動線相同）", () => {
+    for (const kind of ["crosser", "pusher", "walker"] as const) {
+      const o = LAYOUT.obstacles.find((x) => x.kind === kind)!;
+      expect(o, kind).toBeDefined();
+      expect(MOVING.has(kind)).toBe(true);
+      const far = obstacleAt(o, o.z - 30);
+      const at = obstacleAt(o, o.z);
+      expect(at).toEqual({ x: o.lane, z: o.z });
+      if (kind === "walker") expect(far.z).toBeGreaterThan(o.z + 5);
+      else expect(far.x).not.toBe(o.lane);
+      expect(obstacleAt(o, o.z - 10)).toEqual(obstacleAt(o, o.z - 10));
+    }
+    expect(LAYOUT.obstacles.find((o) => o.kind === "crosser")?.segment).toBe(0);
+    expect(LAYOUT.obstacles.find((o) => o.kind === "pusher")?.segment).toBe(2);
+    expect(LAYOUT.obstacles.find((o) => o.kind === "walker")?.segment).toBe(3);
+  });
+  it("R7 脫身箭頭數：第 1 段 2 個、第 2 段 3 個、第 3 段 4 個", () => {
+    expect(EVENT.arrows).toEqual([2, 3, 4]);
+  });
+  it("R10 跳躍、滑行的判定只取中段：起跳太早或太晚都過不去（不會畫面穿模卻算過）", () => {
+    const box = firstOf("box");
+    const at = (progress: number) => {
+      const sim = new Sim(rollRun(1));
+      placeBefore(sim, box.z, box.lane);
+      sim.jumpTick = Math.round(progress * MOVE.jumpSeconds * TICKS_PER_SECOND) - 1;
+      sim.step();
+      return sim.stun === null;
+    };
+    expect([at(0.2), at(0.35), at(0.5), at(0.65), at(0.8)]).toEqual([false, true, true, true, false]);
   });
 });

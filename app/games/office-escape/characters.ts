@@ -68,7 +68,9 @@ var SPECS = {
   coworkerB: { name: '同事 B', skin: 0xd9a77f, hair: 0x1a1410, shirt: 0x9fc7a4, sleeve: 0x9fc7a4, forearm: 0xd9a77f, pants: 0x6b5a45, shoes: 0x222222, glasses: true, tall: 1.06 },
   boss:      { name: '主管', skin: 0xf0c39c, hair: 0x6d6a66, shirt: 0x39404f, sleeve: 0x39404f, forearm: 0x39404f, pants: 0x2d323d, shoes: 0x1a1a1a, tie: 0xb8322a, glasses: true, belly: true, bald: true, mustache: true },
   cleaner:   { name: '清潔人員', skin: 0xe6b48d, hair: 0x2b1d14, shirt: 0x6fa3c9, sleeve: 0x6fa3c9, forearm: 0xe6b48d, pants: 0x4a6b85, shoes: 0x2a2a2a, cap: 0x2f5f86, cart: true },
-  commuter:  { name: '路人', skin: 0xf2c6a0, hair: 0x3d2a1e, shirt: 0xb9a3d6, sleeve: 0xb9a3d6, forearm: 0xb9a3d6, pants: 0x30343c, shoes: 0xf2f2f2, phone: true }
+  commuter:  { name: '路人', skin: 0xf2c6a0, hair: 0x3d2a1e, shirt: 0xb9a3d6, sleeve: 0xb9a3d6, forearm: 0xb9a3d6, pants: 0x30343c, shoes: 0xf2f2f2, phone: true },
+  /* 2026-11-29 新增：第 2 段巡視的專案經理（和主管不同造型：深髮、藍襯衫、藍領帶、眼鏡、拿平板） */
+  pm:        { name: '專案經理', skin: 0xeec09a, hair: 0x22180f, shirt: 0x6f9fd0, sleeve: 0x6f9fd0, forearm: 0xeec09a, pants: 0x2b3142, shoes: 0x1e1e22, tie: 0x24467a, glasses: true, phone: true, tall: 1.03 }
 };
 
 function buildChar(type) {
@@ -280,6 +282,16 @@ var ACTIONS = {
       lLeg: 0.35 * step * turn, rLeg: -0.35 * step * turn, lKn: 0.2 * turn, rKn: 0.2 * turn,
       headX: -0.15 * win, mouthW: lerp(0.5, 1.2, win), mouthH: lerp(0.2, 0.75, win), brow: 0.7 * turn - 0.4 * win });
   } },
+  /* 2026-11-29 新增：滑行（往後仰、一腳前伸，頭壓到約 0.5 公尺高）。t 是滑行開始後的秒數（0–0.6） */
+  slide: { label: '滑行', still: 0.3, fn: function (t) {
+    var d = seg(t, 0, 0.06) * (1 - seg(t, 0.52, 0.6));
+    var base = runCycle(t, 1.7, 1 - d);
+    var p = P({ pitch: -1.25 * d, y: 0.04 * d, lean: 0.35 * d, headX: -0.55 * d,
+      lArm: -0.5 * d, rArm: -0.5 * d, lEl: 0.4, rEl: 0.4, lOut: 0.55 * d, rOut: 0.55 * d,
+      lLeg: 1.15 * d, lKn: 0.1 * d, rLeg: 0.35 * d, rKn: 1.45 * d, mouthW: 0.9, mouthH: 0.55, brow: 0.8 });
+    for (var key in p) p[key] = lerp(base[key], p[key], d);
+    return p;
+  } },
   cheer: { label: '歡呼', still: 0.3, fn: function (t) {
     var ph = t * TAU * 1.25, hop = Math.max(0, Math.sin(ph)), sw = Math.sin(t * TAU * 0.6);
     return P({ y: 0.3 * hop, lean: -0.1, headX: -0.28, headZ: 0.08 * sw, yaw: 0.12 * sw,
@@ -300,6 +312,8 @@ var ACTIONS = {
       lLeg: 0.45, rLeg: -0.35, lKn: 0.35, rKn: 0.15, headX: -0.1, mouthW: 0.8, mouthH: 0.25 + 0.5 * Math.abs(Math.sin(t * 8)), brow: -0.4 });
   } },
   walk: { label: '走動', still: 0.2, fn: function (t) { return walkCycle(t, 0.95, 1, { headY: 0.15 * Math.sin(t * 0.8) }); } },
+  /* 2026-11-29 新增：兩人抬長桌板（雙手往前托在腰上方，約 1.05 公尺高） */
+  carry: { label: '抬桌板', still: 0.2, fn: function (t) { return walkCycle(t, 0.8, 0.7, { lArm: 0.55, rArm: 0.55, lEl: 1.05, rEl: 1.05, lOut: 0.18, rOut: 0.18, headX: 0.05 }); } },
   /* 主管 */
   patrol: { label: '巡視', still: 0.1, fn: function (t) {
     return walkCycle(t, 0.7, 0.75, { lArm: -0.55, rArm: -0.55, lEl: 1.5, rEl: 1.5, lOut: -0.05, rOut: -0.05, lean: -0.08,

@@ -1,12 +1,12 @@
 import { EVENT, SEGMENT_COUNT, STEP } from "./config";
 import { applyAction, autopilotAction } from "./autopilot";
-import { LAYOUT, rollRun, type Run } from "./route";
+import { LAYOUT, rollRun, type Dir, type Run } from "./route";
 import { Sim, type SimEvent, type SimResult } from "./sim";
 
 /**
  * 一局遊戲的流程控制。純邏輯，不碰畫面：
  * briefing（段落介紹）→ running（奔跑，含突發事件）→ briefing（下一段）……→ finishing（衝出大門歡呼）→ final（結算）
- * 被主管攔下時從 running 直接進 final。畫面層只讀 snapshot 並呼叫這裡的方法。
+ * 被主管追上時從 running 直接進 final。畫面層只讀 snapshot 並呼叫這裡的方法。
  */
 export type Phase = "briefing" | "running" | "finishing" | "final";
 
@@ -22,17 +22,22 @@ export type Snapshot = {
   x: number;
   speed: number;
   jump: number;
+  /** 滑行進度 0–1（沒在滑是 0） */
+  slide: number;
   stun: "held" | "trip" | "door" | "gaze" | null;
-  /** 耽誤還剩幾個 tick（沒有耽誤時是 0），儀表用來快轉時鐘 */
+  /** 耽誤還剩幾個 tick（沒有耽誤時是 0） */
   stunLeft: number;
+  /** 主管距離 0–100（R2） */
+  chase: number;
+  mistakes: number;
   coffee: boolean;
   headphones: boolean;
   dnd: boolean;
   streak: number;
   score: number;
-  /** 突發事件：還剩幾秒（真實時間）；沒有事件時是 null */
+  /** 滑動脫身：還剩幾秒（真實時間）；沒有事件時是 null */
   eventLeft: number | null;
-  event: { pool: string; line: number; order: [number, number, number] } | null;
+  event: { pool: string; line: number; arrows: Dir[]; progress: number } | null;
   result: SimResult | null;
 };
 
@@ -40,7 +45,7 @@ type Listener = () => void;
 type EventListener = (event: SessionEvent) => void;
 
 /** 衝出大門歡呼多久之後進結算（秒） */
-export const FINISHING_SECONDS = 1.6;
+export const FINISHING_SECONDS = 2.4;
 /** 暫停後繼續的緩衝（秒） */
 export const RESUME_SECONDS = 1;
 
@@ -105,11 +110,16 @@ export class GameSession {
     this.sim.jump();
     this.flush();
   }
-  /** 選突發事件的第 pos 個選項 */
-  answer(pos: number) {
+  slide() {
+    if (this.phase !== "running" || this.paused) return;
+    this.sim.slide();
+    this.flush();
+  }
+  /** 滑動脫身：滑一個方向（R7） */
+  swipe(dir: Dir) {
     if (this.phase !== "running" || this.paused || !this.sim.event) return;
-    this.sim.answer(pos);
-    this.eventElapsed = 0;
+    this.sim.swipe(dir);
+    if (!this.sim.event) this.eventElapsed = 0;
     this.flush();
   }
 
@@ -161,8 +171,8 @@ export class GameSession {
     if (eventActive) {
       this.eventElapsed += real;
       if (this.eventElapsed >= EVENT.limitSeconds) {
-        // 超時算選錯（B11）
-        this.sim.answer(null);
+        // 超時算脫身失敗（B11）
+        this.sim.escapeTimeout();
         this.eventElapsed = 0;
         this.flush();
       }
@@ -218,15 +228,18 @@ export class GameSession {
       x: sim.x,
       speed: sim.speed,
       jump: sim.jumpProgress,
+      slide: sim.slideProgress,
       stun: sim.stun?.kind ?? null,
       stunLeft: sim.stun?.left ?? 0,
+      chase: sim.chase,
+      mistakes: sim.mistakes,
       coffee: sim.coffeeLeft > 0,
       headphones: sim.headphonesLeft > 0,
       dnd: sim.dnd,
       streak: sim.grazeStreak,
       score: sim.parts.time + sim.parts.graze + sim.parts.event + sim.parts.item,
       eventLeft: event ? Math.max(0, EVENT.limitSeconds - this.eventElapsed) : null,
-      event: event ? { pool: event.pool, line: event.dialogue.line, order: event.dialogue.order } : null,
+      event: event ? { pool: event.pool, line: event.dialogue.line, arrows: event.dialogue.arrows, progress: event.progress } : null,
       result: sim.result,
     };
   }

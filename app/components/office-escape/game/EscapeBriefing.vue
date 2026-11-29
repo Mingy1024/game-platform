@@ -4,7 +4,7 @@ import { SEGMENTS, SEGMENT_COUNT } from "@/lib/games/office-escape/config";
 import { clockText } from "@/lib/games/office-escape/scoring";
 import { fmt } from "@/lib/i18n/format";
 
-/** 段落介紹：這一段的名稱、目標時間與要注意的東西（A1） */
+/** 段落介紹：這一段的名稱、目標時間與要注意的東西，加上三種手勢（設計稿 A1、驗收 F5） */
 defineEmits<{ depart: [] }>();
 const game = useGame();
 const text = computed(() => game.value.text);
@@ -12,6 +12,11 @@ const s = computed(() => game.value.snapshot.value);
 const segment = computed(() => text.value.segments[s.value.segment]);
 const target = computed(() => SEGMENTS[s.value.segment].target);
 const button = useTemplateRef<HTMLButtonElement>("button");
+const gestures = computed(() => [
+  { key: "lane", label: text.value.briefing.swipeLane, path: "M3 12h18M8 7l-5 5 5 5M16 7l5 5-5 5" },
+  { key: "jump", label: text.value.briefing.swipeJump, path: "M12 21V3M6 9l6-6 6 6" },
+  { key: "slide", label: text.value.briefing.swipeSlide, path: "M12 3v18M6 15l6 6 6-6" },
+]);
 onMounted(() => button.value?.focus({ preventScroll: true }));
 </script>
 
@@ -32,6 +37,14 @@ onMounted(() => button.value?.focus({ preventScroll: true }));
         <p :style="{ fontSize: u(13), color: 'var(--office-sub)' }">{{ text.briefing.call }}</p>
       </div>
     </div>
+    <ul class="relative flex w-full justify-between text-center text-stage-text" data-testid="briefing-gestures" :style="{ fontSize: u(14), fontWeight: 700, gap: u(8) }">
+      <li v-for="g in gestures" :key="g.key" class="flex flex-1 flex-col items-center" :style="{ gap: u(4) }">
+        <svg :width="u(40)" :height="u(40)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path :d="g.path" />
+        </svg>
+        <span>{{ g.label }}</span>
+      </li>
+    </ul>
     <button
       ref="button"
       type="button"

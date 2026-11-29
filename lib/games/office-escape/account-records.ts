@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { ACCOUNT_DAILY_DAYS, CLOCK_SKEW_MS, MAX_SYNC_BODY_BYTES } from "../precise-stop/account-records";
-import { SCORE, SEGMENTS } from "./config";
+import { CHASE, SCORE, SEGMENTS } from "./config";
 import { LAYOUT, taiwanDateKey } from "./route";
 import type { Records } from "./types";
 
@@ -13,13 +13,14 @@ export const MAX_SYNC_BESTS = 15;
 
 /**
  * 分數上限（P4）：每一段都拿滿時間分（目標秒數 × 100）、每個障礙都擦身（最高 ×1.5 的 75 分）、
- * 三次事件都選最佳、撿齊所有道具，再乘 ×2.0。實際上不可能這麼高，只用來擋明顯不合理的資料。
+ * 三次脫身都成功、撿齊所有道具、主管距離分滿分，再乘 ×2.0。實際上不可能這麼高，只用來擋明顯不合理的資料。
  */
 export const MAX_RUN_SCORE = Math.round(
   (SEGMENTS.reduce((sum, segment) => sum + segment.target * 100, 0) +
     LAYOUT.obstacles.length * Math.round(SCORE.graze * SCORE.grazeMax) +
-    3 * SCORE.eventBest +
-    LAYOUT.itemSlots.length * SCORE.item) *
+    3 * SCORE.escape +
+    LAYOUT.itemSlots.length * SCORE.item +
+    CHASE.max * CHASE.scorePer) *
     2,
 );
 

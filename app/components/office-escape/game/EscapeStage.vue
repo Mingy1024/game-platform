@@ -6,7 +6,7 @@ import type { Popup } from "./EscapeHud.vue";
 import { recordRun } from "@/lib/games/office-escape/records-store";
 import { reportPlay } from "@/lib/play-count/client";
 import type { SaveOutcome } from "@/lib/games/office-escape/records";
-import { randomSeed, taiwanDateKey, type LinePool } from "@/lib/games/office-escape/route";
+import { randomSeed, taiwanDateKey, type Dir, type LinePool } from "@/lib/games/office-escape/route";
 import { recordSeen } from "@/lib/games/office-escape/seen";
 import { GameSession, type Snapshot } from "@/lib/games/office-escape/session";
 import { endingSound, soundFor } from "@/lib/games/office-escape/sound-mix";
@@ -25,7 +25,7 @@ const props = defineProps<{ locale: Locale; text: GameText; dict: Dictionary }>(
 const emit = defineEmits<{ exit: [] }>();
 
 const HISTORY_FLAG = "officeEscapeGame";
-/** 往左右滑動至少這麼多像素才算換線（E1）；往上滑同樣門檻才算跳 */
+/** 往左右滑動至少這麼多像素才算換線（E1）；往上滑、往下滑同樣門檻才算跳、滑行；脫身時同樣門檻算一個方向 */
 const SWIPE_PX = 30;
 const base = props.dict.preciseStop;
 
@@ -88,7 +88,6 @@ const muted = usePref(mutedPref);
 const musicOff = usePref(musicOffPref);
 watch(muted, (value) => sound.setMuted(value));
 watch(musicOff, (value) => sound.setMusicOn(!value));
-let chimed = false;
 watch(
   session,
   (current, _, onCleanup) => {
@@ -96,11 +95,6 @@ watch(
       const state = current.getSnapshot();
       sound.setActive(!state.paused && !document.hidden);
       sound.update(state.phase === "running" && !state.stun && !state.event, state.speed);
-      // 最後 10 秒：點名廣播的叮咚聲
-      if (!chimed && state.phase === "running" && state.tick >= 80 * 120) {
-        chimed = true;
-        sound.play("chime.mp3");
-      }
     };
     sync();
     onCleanup(current.subscribe(sync));
@@ -210,11 +204,9 @@ watch(
           popup(t.graze, "good");
         } else if (event.type === "hit") {
           sound.play("bump.mp3");
-          sound.play("delay-tick.mp3", 0.12);
           popup(event.kind === "held" ? t.held : t.trip, "bad");
         } else if (event.type === "door") {
           sound.play(event.passed ? "reader.mp3" : "bump.mp3");
-          if (!event.passed) sound.play("delay-tick.mp3", 0.12);
           popup(event.passed ? t.boarded : t.door, event.passed ? "good" : "bad");
         } else if (event.type === "gaze") {
           sound.play("event.mp3");
@@ -226,10 +218,16 @@ watch(
         else if (event.type === "reader") {
           sound.play("reader.mp3");
           popup(t.reader, "info");
-        } else if (event.type === "answer") {
-          sound.play(soundFor(event as SimEvent)!);
+        } else if (event.type === "escape") {
+          sound.play(soundFor(event)!);
           const e = props.text.event;
-          popup(event.grade === 0 ? fmt(e.best, { points: event.points }) : event.grade === 1 ? fmt(e.normal, { points: event.points }) : e.wrong, event.grade === 2 ? "bad" : "good");
+          popup(event.success ? fmt(e.best, { points: event.points }) : event.reason === "timeout" ? e.timeout : e.wrong, event.success ? "good" : "bad");
+        } else if (event.type === "caught") {
+          popup(t.caught, "bad");
+        } else if (event.type === "chase") {
+          const name = soundFor(event);
+          if (name) sound.play(name, event.delta < 0 ? 0.12 : 0);
+          if (event.delta < 0 && event.distance < 35 && event.distance - event.delta >= 35) popup(t.warn, "bad");
         } else if (event.type === "segment" && event.index < 3) {
           sound.play("ui-click.mp3");
         } else if (event.type === "finish") {
@@ -259,7 +257,6 @@ function restart() {
   outcome.value = null;
   sharing.value = false;
   popups.value = [];
-  chimed = false;
   sound.cancelScheduled();
   session.value.restart();
 }
@@ -268,7 +265,6 @@ function again() {
   outcome.value = null;
   sharing.value = false;
   popups.value = [];
-  chimed = false;
   sound.cancelScheduled();
   session.value = new GameSession(randomSeed());
 }
@@ -283,6 +279,9 @@ function toggleFullscreen() {
 const LEFT = new Set(["ArrowLeft", "a", "A"]);
 const RIGHT = new Set(["ArrowRight", "d", "D"]);
 const JUMP = new Set(["ArrowUp", "w", "W", " ", "Spacebar"]);
+const SLIDE = new Set(["ArrowDown", "s", "S"]);
+/** 脫身時的方向鍵／WASD（R7、E3） */
+const DIR_KEYS: Record<string, Dir> = { ArrowUp: "up", w: "up", W: "up", ArrowDown: "down", s: "down", S: "down", ArrowLeft: "left", a: "left", A: "left", ArrowRight: "right", d: "right", D: "right" };
 function onKeyDown(event: KeyboardEvent) {
   if (event.metaKey || event.ctrlKey || event.altKey) return;
   const target = event.target as HTMLElement | null;
@@ -290,12 +289,12 @@ function onKeyDown(event: KeyboardEvent) {
   const current = session.value;
   const state = current.getSnapshot();
   if (sharing.value) return;
-  const gameKey = LEFT.has(event.key) || RIGHT.has(event.key) || JUMP.has(event.key) || ["ArrowDown", "Enter"].includes(event.key);
+  const gameKey = LEFT.has(event.key) || RIGHT.has(event.key) || JUMP.has(event.key) || SLIDE.has(event.key) || event.key === "Enter";
   // 空白鍵和方向鍵不捲動頁面
   if (gameKey && event.key !== "Enter") event.preventDefault();
   if (event.repeat) return;
-  if (state.event && ["1", "2", "3"].includes(event.key)) {
-    current.answer(Number(event.key) - 1);
+  if (state.event && !state.paused && DIR_KEYS[event.key]) {
+    current.swipe(DIR_KEYS[event.key]);
     return;
   }
   if (state.phase === "briefing" && !state.paused && (event.key === "Enter" || event.key === " ")) {
@@ -309,6 +308,7 @@ function onKeyDown(event: KeyboardEvent) {
     if (LEFT.has(event.key)) current.moveLane(-1);
     else if (RIGHT.has(event.key)) current.moveLane(1);
     else if (JUMP.has(event.key)) current.jump();
+    else if (SLIDE.has(event.key)) current.slide();
   }
   switch (event.key) {
     case "p":
@@ -350,7 +350,7 @@ onBeforeUnmount(() => {
   document.removeEventListener("fullscreenchange", onFullscreenChange);
 });
 
-// ---- 觸控：左右滑換線、往上滑跳。只追蹤第一根手指，多指不會連跳（E1、E6） ----
+// ---- 觸控：左右滑換線、往上滑跳、往下滑滑行；脫身時照方向滑。只追蹤第一根手指，多指不會連跳（E1、E6） ----
 let tracked: { id: number; x: number; y: number } | null = null;
 function onPointerDown(event: PointerEvent) {
   if (event.button !== 0 && event.pointerType === "mouse") return;
@@ -370,8 +370,11 @@ function onPointerMove(event: PointerEvent) {
   const dx = event.clientX - tracked.x;
   const dy = event.clientY - tracked.y;
   if (Math.max(Math.abs(dx), Math.abs(dy)) < SWIPE_PX) return;
-  if (Math.abs(dx) > Math.abs(dy)) session.value.moveLane(dx > 0 ? 1 : -1);
-  else if (dy < 0) session.value.jump();
+  const current = session.value;
+  if (current.getSnapshot().event) current.swipe(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "right" : "left") : dy > 0 ? "down" : "up");
+  else if (Math.abs(dx) > Math.abs(dy)) current.moveLane(dx > 0 ? 1 : -1);
+  else if (dy < 0) current.jump();
+  else current.slide();
   // 從這裡重新算起：同一次連續滑動可以再換一條線
   tracked = { id: event.pointerId, x: event.clientX, y: event.clientY };
 }
@@ -385,6 +388,7 @@ watch([phase, paused], ([currentPhase, isPaused]) => {
 const controls = computed(() => [
   [props.text.stage.moveKey, props.text.stage.moveKeyValue],
   [props.text.stage.jumpKey, props.text.stage.jumpKeyValue],
+  [props.text.stage.slideKey, props.text.stage.slideKeyValue],
   [props.text.stage.answerKey, props.text.stage.answerKeyValue],
   [props.text.stage.nextKey, "Enter"],
   [props.text.stage.pauseKey, "P／Esc"],
@@ -406,9 +410,9 @@ void formatDecimal;
       data-testid="game-stage"
       :data-phase="phase"
       :data-reduced-motion="reduced"
-      class="on-dark fixed inset-0 z-50 flex flex-col overflow-hidden bg-stage text-stage-text"
+      class="oe-full on-dark fixed inset-0 z-50 flex flex-col overflow-hidden bg-stage text-stage-text"
     >
-      <div class="flex h-14 shrink-0 items-center gap-2 border-b border-[var(--stage-top-line)] bg-[var(--stage-top)] px-2 md:px-5">
+      <div class="oe-topbar flex h-14 shrink-0 items-center gap-2 border-b border-[var(--stage-top-line)] bg-[var(--stage-top)] px-2 md:px-5">
         <button type="button" :class="barButton" :aria-label="base.stage.back" data-testid="back-button" :disabled="leaving" @click="exit">
           <Icon name="left" :size="18" />
           <span class="hidden md:inline">{{ base.stage.back }}</span>
@@ -431,7 +435,7 @@ void formatDecimal;
         </button>
       </div>
 
-      <div class="ps-layout min-h-0 flex-1">
+      <div class="ps-layout ps-fill-layout min-h-0 flex-1">
         <section :aria-label="text.stage.controls" class="ps-side ps-side-left rounded-2xl bg-[var(--stage-bar)] p-4 text-sm">
           <h2 class="text-lg font-extrabold">{{ text.stage.controls }}</h2>
           <dl class="mt-2 flex flex-col gap-2">
@@ -443,7 +447,7 @@ void formatDecimal;
         </section>
 
         <div
-          class="ps-frame"
+          class="ps-frame ps-fill"
           data-testid="game-frame"
           role="application"
           :aria-label="text.stage.gameLabel"
@@ -457,7 +461,7 @@ void formatDecimal;
           <div ref="canvas" class="ps-canvas absolute inset-0" data-testid="scene" />
 
           <EscapeHud v-if="(phase === 'running' || phase === 'briefing' || phase === 'finishing') && status === 'ready'" :popups="popups" :labels="base.stage" @pause="session.pause()" />
-          <EscapeEvent v-if="hasEvent && phase === 'running'" :anchor="speaker" @answer="session.answer($event)" />
+          <EscapeEvent v-if="hasEvent && phase === 'running'" :anchor="speaker" />
           <EscapeBriefing v-if="phase === 'briefing' && status === 'ready' && !paused" @depart="session.depart()" />
           <EscapeFinal
             v-if="phase === 'final'"

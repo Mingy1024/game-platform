@@ -282,10 +282,11 @@
   --office-ink: #1c1712;
   --office-sub: #5a4f45;
   --office-paper: #ece5dc;
-  --office-amber: #ffb020; /* 主管點名倒數 */
+  --office-amber: #ffb020; /* 秒速倒數、主管距離中段 */
   --office-orange: #e8762d;
   --office-alert: #ff5a3d;
   --office-blue: var(--ps-navy);
+  --office-skin: #f0c39c; /* 主管距離條上的主管頭像 */
 
   /* ===== 12. 遊戲共用的其他半透明基色 ===== */
 

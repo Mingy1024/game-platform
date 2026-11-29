@@ -3,13 +3,15 @@ import { totalScore, type Ending, type ScoreParts } from "./scoring";
 
 /**
  * 成績代碼：把一局的結果編進網址，分享連結不需要資料庫。
- * 內容是日期、結局、是否破紀錄、是否隱藏結局、衝出大門的時間（0.1 秒）和四項得分。
+ * 內容是日期、結局、是否破紀錄、是否隱藏結局、衝出大門的時間（0.1 秒）和各項得分。
  * 總分不存在代碼裡，解碼後用同一套計分規則重算，所以代碼和分數不會對不上。
+ * 第 2 版（2026-11-29 改版）多存主管距離分，加班結局不再限定 90 秒後；第 1 版的舊連結照樣能解（主管距離分當 0）。
  */
-const VERSION = 1;
+const VERSION = 2;
 const EPOCH = Date.UTC(2026, 0, 1);
 const DAY = 86400000;
-const BYTES = 1 + 1 + 2 + 2 + 8 + 1;
+const BYTES_V1 = 1 + 1 + 2 + 2 + 8 + 1;
+const BYTES = 1 + 1 + 2 + 2 + 10 + 1;
 const ENDINGS: Ending[] = ["fast", "ontime", "overtime"];
 const MAX_PART = 0xffff;
 const MAX_TENTHS = 0xffff;
@@ -51,11 +53,11 @@ function fromBase64Url(text: string): Uint8Array | null {
 
 const clampPart = (value: number) => Math.max(0, Math.min(MAX_PART, Math.round(value)));
 
-/** 結局和時鐘要對得上：秒速下班 ≤ 60.0 秒、準時下班 60.1–90.0 秒、加班 > 90 秒 */
-function consistent(ending: Ending, clockTenths: number): boolean {
+/** 結局和時鐘要對得上。第 1 版：秒速 ≤ 60.0 秒、準時 60.1–90.0 秒、加班 > 90 秒；第 2 版：秒速 ≤ 60.0、準時 > 60.0、加班不限 */
+function consistent(version: number, ending: Ending, clockTenths: number): boolean {
   if (ending === "fast") return clockTenths <= 600;
-  if (ending === "ontime") return clockTenths > 600 && clockTenths <= 900;
-  return clockTenths >= 900;
+  if (ending === "ontime") return clockTenths > 600 && (version === 2 || clockTenths <= 900);
+  return version === 2 || clockTenths >= 900;
 }
 
 export function encodeRun(run: SharedRun): string {
@@ -70,6 +72,7 @@ export function encodeRun(run: SharedRun): string {
   view.setUint16(8, clampPart(run.parts.graze));
   view.setUint16(10, clampPart(run.parts.event));
   view.setUint16(12, clampPart(run.parts.item));
+  view.setUint16(14, clampPart(run.parts.chase ?? 0));
   bytes[BYTES - 1] = checksum(bytes, BYTES - 1);
   return toBase64Url(bytes);
 }
@@ -78,21 +81,24 @@ export function encodeRun(run: SharedRun): string {
 export function decodeRun(code: string): DecodedRun | null {
   if (typeof code !== "string" || code.length > 64) return null;
   const bytes = fromBase64Url(code);
-  if (!bytes || bytes.length !== BYTES) return null;
-  if (bytes[BYTES - 1] !== checksum(bytes, BYTES - 1)) return null;
+  if (!bytes || (bytes.length !== BYTES && bytes.length !== BYTES_V1)) return null;
+  const size = bytes.length;
+  if (bytes[size - 1] !== checksum(bytes, size - 1)) return null;
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  if (view.getUint8(0) !== VERSION) return null;
+  const version = view.getUint8(0);
+  if ((version === 1 && size !== BYTES_V1) || (version === 2 && size !== BYTES) || (version !== 1 && version !== 2)) return null;
   const flags = view.getUint8(1);
   const ending = ENDINGS[(flags >> 2) & 3];
   if (!ending || flags > 0b1011) return null;
   const hidden = (flags & 2) !== 0;
   const clockTenths = view.getUint16(4);
-  if (!consistent(ending, clockTenths) || (hidden && ending === "overtime")) return null;
+  if (!consistent(version, ending, clockTenths) || (hidden && ending === "overtime")) return null;
   const parts: ScoreParts = {
     time: view.getUint16(6),
     graze: view.getUint16(8),
     event: view.getUint16(10),
     item: view.getUint16(12),
+    chase: version === 2 ? view.getUint16(14) : 0,
   };
   const dateKey = new Date(EPOCH + view.getUint16(2) * DAY).toISOString().slice(0, 10);
   return { dateKey, ending, hidden, newRecord: (flags & 1) !== 0, clockTenths, parts, total: totalScore(parts, ending) };

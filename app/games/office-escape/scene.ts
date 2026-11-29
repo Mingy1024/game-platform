@@ -1,9 +1,10 @@
 import * as THREE from "three";
-import { LANE_WIDTH_M, FX } from "@/lib/games/office-escape/config";
-import { DOOR_STEP_SECONDS, JUMPABLE, LAYOUT, gazeLane, openDoorLane, type LinePool, type Obstacle } from "@/lib/games/office-escape/route";
+import { CHASE, FX, LANE_WIDTH_M, TICKS_PER_SECOND } from "@/lib/games/office-escape/config";
+import { DOOR_STEP_SECONDS, ELEVATOR_DEPTH, JUMPABLE, LAYOUT, MOVING, gazeLane, obstacleAt, openDoorLane, type LinePool, type Obstacle } from "@/lib/games/office-escape/route";
 import type { GameSession } from "@/lib/games/office-escape/session";
 import type { SimEvent } from "@/lib/games/office-escape/sim";
 import { ACTIONS as ACTION_TABLE, apply, buildChar, part } from "./characters";
+import { LOOKS, buildEnvironment } from "./environment";
 
 type Pose = Record<string, number>;
 /** 角色庫（characters.ts）沒有型別，這裡補上場景用到的欄位 */
@@ -12,7 +13,7 @@ const make = (type: string) => buildChar(type) as Char;
 const ACTIONS = ACTION_TABLE as unknown as Record<string, { still: number; fn: (t: number) => Pose }>;
 
 /**
- * 下班逃離辦公室的 3D 場景（three.js）。地板與牆面是程式畫的貼圖，往前捲動；
+ * 下班逃離辦公室的 3D 場景（three.js）。四段的佈景（地板、牆、桌椅、燈、窗外）在 environment.ts，照設計稿的背景插畫蓋成 3D；
  * 障礙、同事、主管、電梯門都是 3D 物件，進入視野才建立、離開就釋放。
  * 世界座標：z 是往前的公尺數，x = -線的位置 × 線寬（鏡頭在後面往前看，右邊是 +線）。
  * 碰撞與計分都在 lib/games/office-escape（純邏輯），這裡只負責畫出來。
@@ -36,90 +37,7 @@ export type SceneOptions = {
   onError(): void;
 };
 
-const BASE = "/games/office-escape/0.1.0/";
-/** 各段的背景圖（Codex 生成，同一套透視；H4） */
-const BACKDROPS = ["bg-office.webp", "bg-corridor.webp", "bg-elevator.webp", "bg-lobby.webp"] as const;
-const THEMES = [
-  { floor: "#5f6b7d", line: "#e6edf7", wall: "#e8e2d6", accent: "#9fb4c9", fog: 0xcfd8e3 },
-  { floor: "#7b7f89", line: "#f1ece0", wall: "#d9d2c4", accent: "#b88f66", fog: 0xd8d3c9 },
-  { floor: "#b3ada0", line: "#ffffff", wall: "#bcc3cc", accent: "#7f8a96", fog: 0xd0d4d9 },
-  { floor: "#cbc6bb", line: "#6f7d8f", wall: "#a9cadb", accent: "#5c8aa5", fog: 0xd8e6ee },
-] as const;
-
-const TILE = 16;
 const wx = (lane: number) => -lane * LANE_WIDTH_M;
-
-function floorTexture(theme: (typeof THEMES)[number]) {
-  const canvas = document.createElement("canvas");
-  canvas.width = 512;
-  canvas.height = 512;
-  const g = canvas.getContext("2d")!;
-  g.fillStyle = theme.floor;
-  g.fillRect(0, 0, 512, 512);
-  g.fillStyle = "rgba(255,255,255,0.06)";
-  for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) if ((i + j) % 2 === 0) g.fillRect(i * 64, j * 64, 64, 64);
-  // 三條線的分隔線：地板寬 12 公尺，貼圖橫向對應 12 公尺
-  g.strokeStyle = theme.line;
-  g.lineWidth = 6;
-  g.setLineDash([36, 28]);
-  for (const boundary of [-0.7, 0.7]) {
-    const x = ((boundary * LANE_WIDTH_M + 6) / 12) * 512;
-    g.beginPath();
-    g.moveTo(x, 0);
-    g.lineTo(x, 512);
-    g.stroke();
-  }
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.wrapS = THREE.ClampToEdgeWrapping;
-  texture.wrapT = THREE.RepeatWrapping;
-  texture.colorSpace = THREE.SRGBColorSpace;
-  return texture;
-}
-
-function wallTexture(index: number, theme: (typeof THEMES)[number]) {
-  const canvas = document.createElement("canvas");
-  canvas.width = 512;
-  canvas.height = 256;
-  const g = canvas.getContext("2d")!;
-  g.fillStyle = theme.wall;
-  g.fillRect(0, 0, 512, 256);
-  g.fillStyle = theme.accent;
-  g.fillRect(0, 196, 512, 60);
-  g.fillStyle = "rgba(20,24,32,0.12)";
-  for (let i = 0; i < 4; i++) {
-    const x = i * 128 + 16;
-    if (index === 0) {
-      // 座位區：隔板與螢幕
-      g.fillRect(x, 70, 96, 126);
-      g.fillStyle = "#273244";
-      g.fillRect(x + 14, 92, 68, 44);
-      g.fillStyle = "rgba(20,24,32,0.12)";
-    } else if (index === 1) {
-      // 走廊：門
-      g.fillStyle = "#8c6a4b";
-      g.fillRect(x + 8, 40, 80, 156);
-      g.fillStyle = "#f2d37a";
-      g.fillRect(x + 72, 120, 8, 12);
-      g.fillStyle = "rgba(20,24,32,0.12)";
-    } else if (index === 2) {
-      // 電梯廳：不鏽鋼面板
-      g.fillStyle = "rgba(255,255,255,0.35)";
-      g.fillRect(x, 30, 100, 166);
-      g.fillStyle = "rgba(20,24,32,0.12)";
-    } else {
-      // 大廳：玻璃帷幕
-      g.fillStyle = "rgba(255,255,255,0.4)";
-      g.fillRect(x, 24, 108, 172);
-      g.fillStyle = "rgba(20,24,32,0.2)";
-      g.fillRect(x + 104, 24, 6, 172);
-    }
-  }
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.wrapS = THREE.RepeatWrapping;
-  texture.wrapT = THREE.ClampToEdgeWrapping;
-  texture.colorSpace = THREE.SRGBColorSpace;
-  return texture;
-}
 
 function dispose(object: THREE.Object3D) {
   object.traverse((child) => {
@@ -140,7 +58,16 @@ type Actor = {
   t: number;
   update?(time: number, now: number): void;
   hitAt?: number;
+  /** 障礙（判定資料）；會動的障礙每格照 obstacleAt 擺位置 */
+  obstacle?: Obstacle;
+  /** 低空障礙被撞到時往上收起來的部分（布條、桌板） */
+  lift?: THREE.Object3D;
 };
+
+/** 穿過旋轉門時離中心多遠（門片之間的空隙中間） */
+const DOOR_PATH_X = 0.8;
+/** 被撞到之後，人往旁邊讓開多少（線寬的一半多一點）：主角從旁邊過去，不重疊也不撞進兩側佈景（R10） */
+const STEP_ASIDE = LANE_WIDTH_M * 0.55;
 
 export function createScene(options: SceneOptions): SceneHandle {
   const { parent, session, reducedMotion } = options;
@@ -152,59 +79,28 @@ export function createScene(options: SceneOptions): SceneHandle {
     options.onError();
     return { destroy() {}, refresh() {}, onSimEvent() {}, speakerAnchor: () => null, particles: 0 };
   }
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  // 像素比上限 1.5：卡通描邊在手機上看不出差別，但每格要算的像素少將近一半（手機效能）
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
   renderer.domElement.style.cssText = "position:absolute;inset:0;width:100%;height:100%;display:block";
   parent.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(55, 3 / 4, 0.1, 140);
-  scene.add(new THREE.HemisphereLight(0xfff6ea, 0x8a7f74, 1.6));
-  const sun = new THREE.DirectionalLight(0xffffff, 1.9);
-  sun.position.set(3, 8, -2);
+  const hemi = new THREE.HemisphereLight(LOOKS[0].sky, LOOKS[0].ground, 2.3);
+  scene.add(hemi);
+  const sun = new THREE.DirectionalLight(LOOKS[0].sun, 2.2);
+  sun.position.set(...LOOKS[0].sunPos);
   scene.add(sun);
-  scene.fog = new THREE.Fog(THEMES[0].fog, 28, 75);
-  scene.background = new THREE.Color(THEMES[0].fog);
+  scene.fog = new THREE.Fog(LOOKS[0].fog, 34, 90);
+  scene.background = new THREE.Color(LOOKS[0].fog);
 
-  // ---- 地板、牆面、背景圖 ----
-  const floorTex = THEMES.map(floorTexture);
-  const wallTex = THEMES.map((theme, index) => wallTexture(index, theme));
-  const floorMat = new THREE.MeshLambertMaterial({ map: floorTex[0] });
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(12, 160), floorMat);
-  floor.rotation.x = -Math.PI / 2;
-  scene.add(floor);
-  const wallMat = new THREE.MeshLambertMaterial({ map: wallTex[0], side: THREE.DoubleSide });
-  const walls = [-1, 1].map((side) => {
-    const wall = new THREE.Mesh(new THREE.PlaneGeometry(160, 5), wallMat);
-    wall.rotation.y = (side * Math.PI) / 2;
-    wall.position.set(side * 6, 2.5, 0);
-    scene.add(wall);
-    return wall;
-  });
-  const backdropMat = new THREE.MeshBasicMaterial({ transparent: true, fog: false });
-  const backdrop = new THREE.Mesh(new THREE.PlaneGeometry(26, 34.7), backdropMat);
-  scene.add(backdrop);
-  const loader = new THREE.TextureLoader();
-  const backdrops: (THREE.Texture | null)[] = [null, null, null, null];
-  let failed = false;
-  const loadBackdrop = (index: number) =>
-    new Promise<void>((resolve) => {
-      loader.load(
-        BASE + BACKDROPS[index],
-        (texture) => {
-          texture.colorSpace = THREE.SRGBColorSpace;
-          backdrops[index] = texture;
-          resolve();
-        },
-        undefined,
-        () => {
-          failed = true;
-          resolve();
-        },
-      );
-    });
+  // ---- 四段的佈景 ----
+  const environment = buildEnvironment(scene, LAYOUT);
 
   // ---- 角色與物件 ----
   const actors = new Map<string, Actor>();
+  /** 抬桌板的同事（掛在桌板障礙底下，只負責播動作） */
+  const carriers = new Map<string, Actor>();
   const disposed = { value: false };
   const runner = make("runner");
   runner.baseX = 0;
@@ -225,33 +121,167 @@ export function createScene(options: SceneOptions): SceneHandle {
     const root = new THREE.Group();
     root.position.set(x, 0, o.z);
     scene.add(root);
-    const base: Actor = { id, root, t: o.id * 0.37 };
+    const base: Actor = { id, root, t: o.id * 0.37, obstacle: o };
+    // 佔多條線的低空障礙：兩端放在擋住的線的外緣（線與線的交界或走道外側），不站在沒擋住的線上
+    const xs = o.lanes.map(wx);
+    const ends =
+      o.lanes.length > 1
+        ? [o.lanes.includes(-1) ? 2.35 : Math.max(...xs) + LANE_WIDTH_M / 2, o.lanes.includes(1) ? -2.35 : Math.min(...xs) - LANE_WIDTH_M / 2]
+        : [x, x];
     if (o.kind === "box") {
-      const crate = box(1, 0.8, 0.9, 0xc99a5b);
-      crate.position.y = 0.4;
-      root.add(crate);
+      // 紙箱（照插畫：牛皮紙色、中間一條膠帶、兩側提把孔）；variant 疊兩個。跳得過，所以都不高
+      const crate = (w: number, h: number, d: number, y: number, ry: number) => {
+        const g = new THREE.Group();
+        g.position.y = y;
+        g.rotation.y = ry;
+        const body = box(w, h, d, 0xd99a55);
+        body.position.y = h / 2;
+        const tapeTop = part(new THREE.BoxGeometry(w * 0.22, 0.012, d + 0.01), 0xf0c98a, { outline: false }) as THREE.Mesh;
+        tapeTop.position.y = h + 0.006;
+        const tapeFront = part(new THREE.BoxGeometry(w * 0.22, h * 0.35, 0.012), 0xf0c98a, { outline: false }) as THREE.Mesh;
+        tapeFront.position.set(0, h * 0.82, -d / 2 - 0.006);
+        g.add(body, tapeTop, tapeFront);
+        for (const side of [-1, 1]) {
+          const hole = part(new THREE.BoxGeometry(0.012, h * 0.16, d * 0.36), 0x5a3a1e, { outline: false }) as THREE.Mesh;
+          hole.position.set(side * (w / 2 + 0.006), h * 0.68, 0);
+          g.add(hole);
+        }
+        root.add(g);
+      };
       if (o.variant) {
-        const top = box(0.7, 0.5, 0.7, 0xb98848);
-        top.position.y = 1.05;
-        root.add(top);
-      }
+        crate(1.0, 0.5, 0.85, 0, 0.05);
+        crate(0.8, 0.42, 0.7, 0.5, -0.12);
+      } else crate(1.0, 0.62, 0.85, 0, 0.08);
     } else if (o.kind === "chair") {
-      const seat = box(0.8, 0.12, 0.8, 0x2f3b4d);
-      seat.position.y = 0.5;
-      const back = box(0.8, 0.8, 0.12, 0x2f3b4d);
-      back.position.set(0, 0.95, 0.35);
-      const pole = box(0.12, 0.5, 0.12, 0x8a93a3);
-      pole.position.y = 0.25;
-      root.add(seat, back, pole);
-      root.rotation.y = o.variant ? 0.6 : -0.4;
+      // 藍色辦公椅（照插畫：五爪輪腳、氣壓桿、圓角坐墊、高椅背、扶手）
+      const blue = 0x2f5fc0;
+      const dark = 0x2a2f3a;
+      const chair = new THREE.Group();
+      chair.rotation.y = o.variant ? 0.7 : -0.5;
+      // 跳得過的高度：椅背頂端約 0.8 公尺（R9 椅子到腰）
+      chair.scale.setScalar(0.88);
+      root.add(chair);
+      for (let k = 0; k < 5; k++) {
+        const a = (k / 5) * Math.PI * 2;
+        const leg = box(0.34, 0.05, 0.06, dark);
+        leg.position.set(Math.cos(a) * 0.17, 0.09, Math.sin(a) * 0.17);
+        leg.rotation.y = -a;
+        const wheel = part(new THREE.SphereGeometry(0.05, 8, 6), 0x1c1f26) as THREE.Mesh;
+        wheel.position.set(Math.cos(a) * 0.33, 0.05, Math.sin(a) * 0.33);
+        chair.add(leg, wheel);
+      }
+      const pole = part(new THREE.CylinderGeometry(0.035, 0.035, 0.32, 8), 0x8a93a3) as THREE.Mesh;
+      pole.position.y = 0.27;
+      const seat = part(new THREE.CapsuleGeometry(0.06, 0.48, 4, 10), blue) as THREE.Mesh;
+      seat.rotation.z = Math.PI / 2;
+      seat.scale.set(1, 1, 4.2);
+      seat.position.y = 0.48;
+      const back = part(new THREE.CapsuleGeometry(0.2, 0.32, 4, 10), blue) as THREE.Mesh;
+      back.scale.set(1.15, 1, 0.32);
+      back.position.set(0, 0.88, 0.27);
+      back.rotation.x = -0.12;
+      chair.add(pole, seat, back);
+      for (const side of [-1, 1]) {
+        const post = box(0.05, 0.2, 0.05, dark);
+        post.position.set(side * 0.29, 0.6, 0.02);
+        const arm = part(new THREE.CapsuleGeometry(0.04, 0.26, 4, 8), blue) as THREE.Mesh;
+        arm.rotation.x = Math.PI / 2;
+        arm.position.set(side * 0.29, 0.71, 0);
+        chair.add(post, arm);
+      }
     } else if (o.kind === "copier") {
-      const body = box(1.15, 1.1, 0.9, 0xdfe3e8);
-      body.position.y = 0.55;
-      const lid = box(1.15, 0.12, 0.95, 0x6f7d8f);
-      lid.position.y = 1.16;
-      root.add(body, lid);
+      // 影印機（跳不過）：1.6 公尺高的大台事務機，上蓋、操作面板、紙匣、出紙盤，一眼看得出不能跳
+      const body = box(1.15, 1.25, 0.95, 0xe9edf2);
+      body.position.y = 0.625;
+      const base = box(1.18, 0.1, 0.98, 0x5b6573);
+      base.position.y = 0.05;
+      const top = box(1.15, 0.3, 0.95, 0xdfe4ea);
+      top.position.y = 1.4;
+      const lid = box(1.17, 0.06, 0.97, 0x56606c);
+      lid.position.y = 1.58;
+      const panel = box(0.42, 0.08, 0.26, 0x3a4250);
+      panel.position.set(0.3, 1.6, -0.36);
+      panel.rotation.x = -0.35;
+      const screen = part(new THREE.BoxGeometry(0.24, 0.01, 0.14), 0x6fd0ff, { basic: true, outline: false }) as THREE.Mesh;
+      screen.position.set(0.3, 1.645, -0.37);
+      screen.rotation.x = -0.35;
+      const tray = box(0.6, 0.04, 0.5, 0xc7ced8);
+      tray.position.set(-0.75, 1.15, 0);
+      const paper = part(new THREE.BoxGeometry(0.5, 0.05, 0.4), 0xffffff, { outline: false }) as THREE.Mesh;
+      paper.position.set(-0.75, 1.19, 0);
+      root.add(body, base, top, lid, panel, screen, tray, paper);
+      for (let k = 0; k < 3; k++) {
+        const drawer = part(new THREE.BoxGeometry(1.0, 0.3, 0.02), 0xd3d9e1, { outline: false }) as THREE.Mesh;
+        drawer.position.set(0, 0.28 + k * 0.33, -0.48);
+        const handle = part(new THREE.BoxGeometry(0.3, 0.04, 0.03), 0x56606c, { outline: false }) as THREE.Mesh;
+        handle.position.set(0, 0.36 + k * 0.33, -0.5);
+        root.add(drawer, handle);
+      }
+    } else if (o.kind === "board") {
+      // 兩位同事抬的長桌板：桌板底部 1.0 公尺高（要滑過去），兩人站在擋住的線的外緣
+      root.position.x = 0;
+      const span = Math.abs(ends[0] - ends[1]);
+      const mid = (ends[0] + ends[1]) / 2;
+      const lift = new THREE.Group();
+      const top = box(span + 0.3, 0.07, 0.8, 0xe2a865);
+      top.position.set(mid, 1.08, 0);
+      const edge = box(span + 0.3, 0.05, 0.05, 0xb9773f);
+      edge.position.set(mid, 1.03, -0.38);
+      lift.add(top, edge);
+      root.add(lift);
+      base.lift = lift;
+      for (const [k, ex] of ends.entries()) {
+        const carrier = make(k === 0 ? "coworkerA" : "coworkerB");
+        carrier.baseX = ex;
+        carrier.baseYaw = Math.PI;
+        carrier.root.position.set(ex, 0, 0);
+        carrier.shadow.position.set(ex, 0.005, 0);
+        root.add(carrier.root, carrier.shadow);
+        const holder = { id: `${id}c${k}`, root: carrier.root, char: carrier, action: "carry", t: k * 0.4 };
+        carriers.set(holder.id, holder);
+      }
+    } else if (o.kind === "banner") {
+      // 會議通知布條：兩根立桿掛一條橫幅，底部 1.0 公尺（要滑過去）
+      root.position.x = 0;
+      for (const ex of [2.4, -2.4]) {
+        const pole = part(new THREE.CylinderGeometry(0.05, 0.05, 2.3, 8), 0x8a93a3) as THREE.Mesh;
+        pole.position.set(ex, 1.15, 0);
+        const foot = part(new THREE.CylinderGeometry(0.28, 0.3, 0.06, 14), 0x56606c) as THREE.Mesh;
+        foot.position.set(ex, 0.03, 0);
+        root.add(pole, foot);
+      }
+      const lift = new THREE.Group();
+      const cloth = box(4.8, 0.7, 0.04, 0x2f6fd6);
+      cloth.position.y = 1.4;
+      const stripe = part(new THREE.BoxGeometry(4.5, 0.12, 0.05), 0xffb020, { outline: false }) as THREE.Mesh;
+      stripe.position.set(0, 1.28, -0.01);
+      const dots = [-1.5, -0.5, 0.5, 1.5].map((dx) => {
+        const dot = part(new THREE.BoxGeometry(0.5, 0.16, 0.05), 0xffffff, { outline: false }) as THREE.Mesh;
+        dot.position.set(dx, 1.52, -0.01);
+        return dot;
+      });
+      lift.add(cloth, stripe, ...dots);
+      root.add(lift);
+      base.lift = lift;
+    } else if (o.kind === "rope") {
+      // 紅絲絨排隊欄杆：兩根金色立柱，紅繩最低 0.9 公尺（要滑過去）
+      root.position.x = 0;
+      const posts = ends.map((ex) => {
+        const post = part(new THREE.CylinderGeometry(0.05, 0.05, 1.0, 10), 0xc9a24a) as THREE.Mesh;
+        post.position.set(ex, 0.5, 0);
+        const knob = part(new THREE.SphereGeometry(0.08, 10, 8), 0xe0bb5c) as THREE.Mesh;
+        knob.position.set(ex, 1.02, 0);
+        const foot = part(new THREE.CylinderGeometry(0.2, 0.22, 0.05, 14), 0xc9a24a) as THREE.Mesh;
+        foot.position.set(ex, 0.025, 0);
+        root.add(post, knob, foot);
+        return ex;
+      });
+      const curve = new THREE.QuadraticBezierCurve3(new THREE.Vector3(posts[0], 0.98, 0), new THREE.Vector3((posts[0] + posts[1]) / 2, 0.82, 0), new THREE.Vector3(posts[1], 0.98, 0));
+      const ropeMesh = part(new THREE.TubeGeometry(curve, 16, 0.04, 6), 0xc22a3a) as THREE.Mesh;
+      root.add(ropeMesh);
     } else {
-      const type = o.kind === "chatter" ? (o.variant ? "coworkerB" : "coworkerA") : o.kind === "cart" ? "cleaner" : "commuter";
+      const type =
+        o.kind === "chatter" ? (o.variant ? "coworkerB" : "coworkerA") : o.kind === "crosser" ? "coworkerA" : o.kind === "cart" || o.kind === "pusher" ? "cleaner" : "commuter";
       const char = make(type);
       char.baseX = x;
       char.baseYaw = Math.PI;
@@ -261,7 +291,7 @@ export function createScene(options: SceneOptions): SceneHandle {
       base.root = char.root;
       base.extra = char.shadow;
       base.char = char;
-      base.action = o.kind === "chatter" ? "chat" : o.kind === "cart" ? "push" : "phone";
+      base.action = o.kind === "chatter" ? "chat" : o.kind === "cart" || o.kind === "pusher" ? "push" : o.kind === "crosser" ? "walk" : "phone";
       char.root.position.z = o.z;
     }
     return base;
@@ -278,8 +308,9 @@ export function createScene(options: SceneOptions): SceneHandle {
     lane.rotation.x = -Math.PI / 2;
     lane.position.set(0, 0.03, zone.length / 2);
     root.add(lane);
-    const boss = make("boss");
-    boss.baseX = -4.2;
+    // 第 2 段巡視的是專案經理（第 26 題），站在走道右側、玻璃會議室前面（不穿進玻璃，R10）
+    const boss = make("pm");
+    boss.baseX = -2.6;
     boss.baseYaw = -Math.PI / 2 + 0.3;
     boss.root.position.z = zone.z + zone.length / 2;
     scene.add(boss.root, boss.shadow);
@@ -293,31 +324,118 @@ export function createScene(options: SceneOptions): SceneHandle {
     return actor;
   }
 
+  /**
+   * 電梯廳盡頭的電梯（3 部，一條線一部）：前面是不鏽鋼門，門後是 3 公尺深、亮著燈的車廂，車廂另一頭的門通到大廳。
+   * 門輪流開（openDoorLane）；擠進開著的那部，門在身後關上，換段介紹時樓層數字往下跳（搭電梯下樓），出發時兩邊的門打開跑進大廳。
+   * 沒擠上就站在門前等下一班，等完那部的門打開。鏡頭從電梯上方越過時把整組收起來，不會擋住畫面。
+   */
   function makeDoors(door: (typeof LAYOUT.doors)[number]): Actor {
     const root = new THREE.Group();
     root.position.set(0, 0, door.z);
     scene.add(root);
-    const frame = box(LANE_WIDTH_M * 3 + 0.4, 2.8, 0.3, 0x8a93a3);
-    frame.position.y = 1.4;
-    root.add(frame);
-    const panels = [-1, 0, 1].map((lane) => {
-      const panel = box(LANE_WIDTH_M * 0.9, 2.3, 0.2, 0xb8c0cb);
-      panel.position.set(wx(lane), 1.2, -0.2);
-      root.add(panel);
-      const light = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8), new THREE.MeshBasicMaterial({ color: 0xff4d3d }));
-      light.position.set(wx(lane), 2.6, -0.2);
-      root.add(light);
-      return { lane, panel, light };
-    });
-    const actor: Actor = { id: `d${door.id}`, root, t: 0 };
-    actor.update = () => {
-      const open = openDoorLane(door, session.sim.clockSeconds);
-      for (const item of panels) {
-        const isOpen = item.lane === open;
-        item.panel.scale.x = isOpen ? 0.12 : 1;
-        item.panel.position.x = wx(item.lane) + (isOpen ? LANE_WIDTH_M * 0.38 : 0);
-        (item.light.material as THREE.MeshBasicMaterial).color.setHex(isOpen ? 0x3ddc84 : 0xff4d3d);
+    const H = 3.2;
+    const DOOR_H = 2.45;
+    const OPEN_W = 1.24;
+    const wood = 0xc98a4e;
+    const steel = 0xc9ced6;
+    const frameColor = 0x8d949e;
+    const add = (mesh: THREE.Object3D, x: number, y: number, z: number) => {
+      mesh.position.set(x, y, z);
+      root.add(mesh);
+      return mesh;
+    };
+    // 前後兩面牆：車廂開口之外的部分、門上方的橫楣
+    for (const face of [0, ELEVATOR_DEPTH]) {
+      for (const [x0, x1] of [
+        [-4.7, -2.05],
+        [-0.77, -0.63],
+        [0.63, 0.77],
+        [2.05, 4.7],
+      ] as const)
+        add(box(x1 - x0, H, 0.2, wood), (x0 + x1) / 2, H / 2, face);
+      add(box(9.4, H - DOOR_H, 0.2, wood), 0, (H + DOOR_H) / 2, face);
+    }
+    add(box(9.4, 0.12, ELEVATOR_DEPTH + 0.2, 0x8a5a30), 0, H + 0.06, ELEVATOR_DEPTH / 2);
+    // 車廂之間的隔牆、車廂內部（米色、有燈，看起來是亮的）
+    const lit = (color: number) => new THREE.MeshBasicMaterial({ color });
+    for (const x of [-0.7, 0.7, -2.05, 2.05]) add(new THREE.Mesh(new THREE.BoxGeometry(0.12, H, ELEVATOR_DEPTH), lit(0xe9d3b0)), x, H / 2, ELEVATOR_DEPTH / 2);
+    const cars = [-1, 0, 1].map((lane) => {
+      const x = wx(lane);
+      add(new THREE.Mesh(new THREE.PlaneGeometry(1.3, ELEVATOR_DEPTH), lit(0xd9c4a0)), x, 0.02, ELEVATOR_DEPTH / 2).rotation.x = -Math.PI / 2;
+      add(new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.04, 2.2), lit(0xfff6dc)), x, DOOR_H + 0.4, ELEVATOR_DEPTH / 2);
+      // 門框
+      for (const face of [0, ELEVATOR_DEPTH]) {
+        add(box(0.08, DOOR_H, 0.26, frameColor), x - 0.66, DOOR_H / 2, face);
+        add(box(0.08, DOOR_H, 0.26, frameColor), x + 0.66, DOOR_H / 2, face);
+        add(box(1.4, 0.08, 0.26, frameColor), x, DOOR_H, face);
       }
+      // 門片：前後各兩片，往兩邊滑開
+      const panels = [0, ELEVATOR_DEPTH].map((face) =>
+        [-1, 1].map((side) => {
+          const panel = add(box(OPEN_W / 2, DOOR_H - 0.04, 0.06, steel), x + (side * OPEN_W) / 4, (DOOR_H - 0.04) / 2, face + (face ? 0.14 : -0.14)) as THREE.Mesh;
+          return { panel, side };
+        }),
+      );
+      // 樓層顯示（門上方）
+      const canvas = document.createElement("canvas");
+      canvas.width = 128;
+      canvas.height = 64;
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      const sign = add(new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.35), new THREE.MeshBasicMaterial({ map: tex })), x, DOOR_H + 0.38, -0.11);
+      sign.rotation.y = Math.PI;
+      return { lane, x, panels, canvas, tex, floor: "", open: [0, 0] };
+    });
+    const drawFloor = (car: (typeof cars)[number], text: string, going: boolean) => {
+      if (car.floor === text) return;
+      car.floor = text;
+      const g = car.canvas.getContext("2d")!;
+      g.fillStyle = "#1c1712";
+      g.fillRect(0, 0, 128, 64);
+      g.fillStyle = going ? "#ffb020" : "#9be7b4";
+      g.font = "bold 40px sans-serif";
+      g.textAlign = "center";
+      g.textBaseline = "middle";
+      g.fillText(text, 78, 34);
+      g.beginPath();
+      g.moveTo(16, 24);
+      g.lineTo(36, 24);
+      g.lineTo(26, 42);
+      g.fill();
+      car.tex.needsUpdate = true;
+    };
+    const resting = ["7", "12", "3"];
+    let rideFrom = -1;
+    const actor: Actor = { id: `d${door.id}`, root, t: 0 };
+    actor.update = (_t) => {
+      const sim = session.sim;
+      const snap = session.getSnapshot();
+      const myLane = Math.max(-1, Math.min(1, Math.round(sim.x)));
+      const inside = sim.z > door.z - 0.2;
+      // 換到大廳那段的介紹畫面＝在電梯裡往下
+      const riding = inside && snap.phase === "briefing" && sim.segment === 3;
+      const leaving = inside && sim.segment === 3 && snap.phase !== "briefing";
+      if (riding && rideFrom < 0) rideFrom = time;
+      const waiting = sim.stun?.kind === "door" && !inside;
+      const nextArrives = waiting && (sim.stun?.left ?? 0) < TICKS_PER_SECOND * 0.6;
+      const openLane = openDoorLane(door, sim.clockSeconds);
+      for (const car of cars) {
+        const mine = car.lane === myLane;
+        // 前門：平常輪流開；擠進去之後在身後關上；等下一班時那部到了才開；出發時打開
+        const frontOpen = leaving ? mine : inside ? false : waiting ? mine && nextArrives : car.lane === openLane;
+        const backOpen = leaving && mine;
+        [frontOpen, backOpen].forEach((open, face) => {
+          car.open[face] += ((open ? 1 : 0) - car.open[face]) * Math.min(1, (reducedMotion ? 1 : 0.25));
+          for (const { panel, side } of car.panels[face]) panel.position.x = car.x + side * (OPEN_W / 4 + (OPEN_W / 2) * 0.92 * car.open[face]);
+        });
+        if (riding && mine) {
+          const k = Math.min(1, (time - rideFrom) / 1.2);
+          drawFloor(car, `${Math.max(1, Math.round(12 - 11 * k))}`, k < 1);
+        } else if (leaving && mine) drawFloor(car, "1", false);
+        else drawFloor(car, car.lane === openLane && !inside ? "12" : resting[car.lane + 1], false);
+      }
+      // 鏡頭快要越過電梯時收起來
+      root.visible = camera.position.z < door.z - 0.8;
     };
     return actor;
   }
@@ -327,21 +445,36 @@ export function createScene(options: SceneOptions): SceneHandle {
     root.position.set(wx(item.lane), 0.9, item.z);
     scene.add(root);
     if (item.kind === "coffee") {
-      const cup = part(new THREE.CylinderGeometry(0.22, 0.17, 0.36, 14), 0xffffff) as THREE.Mesh;
-      const lid = part(new THREE.CylinderGeometry(0.24, 0.24, 0.07, 14), 0x7a4a2a) as THREE.Mesh;
-      lid.position.y = 0.22;
-      root.add(cup, lid);
+      // 外帶咖啡（照插畫：米白杯身、咖啡色杯蓋、瓦楞杯套）
+      const cup = part(new THREE.CylinderGeometry(0.2, 0.15, 0.46, 16), 0xf3e6d3) as THREE.Mesh;
+      const sleeve = part(new THREE.CylinderGeometry(0.195, 0.17, 0.2, 16), 0xb8733a, { outline: false }) as THREE.Mesh;
+      sleeve.position.y = -0.02;
+      const lid = part(new THREE.CylinderGeometry(0.22, 0.22, 0.06, 16), 0x5a3420) as THREE.Mesh;
+      lid.position.y = 0.26;
+      const dome = part(new THREE.CylinderGeometry(0.16, 0.21, 0.07, 16), 0x5a3420, { outline: false }) as THREE.Mesh;
+      dome.position.y = 0.32;
+      root.add(cup, sleeve, lid, dome);
     } else if (item.kind === "headphones") {
-      const band = part(new THREE.TorusGeometry(0.26, 0.05, 8, 20, Math.PI), 0x2f3b4d) as THREE.Mesh;
-      const l = part(new THREE.SphereGeometry(0.12, 10, 8), 0xe8762d) as THREE.Mesh;
-      const r = part(new THREE.SphereGeometry(0.12, 10, 8), 0xe8762d) as THREE.Mesh;
-      l.position.set(-0.26, 0, 0);
-      r.position.set(0.26, 0, 0);
-      root.add(band, l, r);
+      // 紅色耳罩式耳機（照插畫：紅色頭帶、黑色耳墊）
+      const band = part(new THREE.TorusGeometry(0.27, 0.045, 8, 24, Math.PI), 0xd8322a) as THREE.Mesh;
+      band.position.y = 0.05;
+      root.add(band);
+      for (const side of [-1, 1]) {
+        const cup = part(new THREE.CylinderGeometry(0.15, 0.15, 0.1, 16), 0xd8322a) as THREE.Mesh;
+        cup.rotation.z = Math.PI / 2;
+        cup.position.set(side * 0.27, -0.05, 0);
+        const pad = part(new THREE.CylinderGeometry(0.12, 0.12, 0.05, 16), 0x24262c, { outline: false }) as THREE.Mesh;
+        pad.rotation.z = Math.PI / 2;
+        pad.position.set(side * 0.21, -0.05, 0);
+        root.add(cup, pad);
+      }
     } else {
-      const moon = part(new THREE.SphereGeometry(0.27, 14, 12), 0x6a4fd0) as THREE.Mesh;
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.03, 6, 20), new THREE.MeshBasicMaterial({ color: 0xffe066 }));
-      root.add(moon, ring);
+      // 勿擾模式：紫色月亮＋黃色光環
+      const moon = part(new THREE.SphereGeometry(0.25, 14, 12), 0x6a4fd0) as THREE.Mesh;
+      const bite = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 10), new THREE.MeshBasicMaterial({ color: 0xfff4c2 }));
+      bite.position.set(0.13, 0.08, -0.12);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.03, 6, 24), new THREE.MeshBasicMaterial({ color: 0xffe066 }));
+      root.add(moon, bite, ring);
     }
     // 光圈：讓玩家在遠處也看得到
     const glow = new THREE.Mesh(
@@ -359,37 +492,87 @@ export function createScene(options: SceneOptions): SceneHandle {
     return actor;
   }
 
+  /** 公司大門：玻璃帷幕中間一座旋轉門（金屬頂蓋、弧形玻璃側牆、四片會轉的玻璃門片），門外是街口 */
   function makeFinish(): Actor {
     const root = new THREE.Group();
     const z = LAYOUT.total;
     root.position.set(0, 0, z);
     scene.add(root);
-    const frame = box(LANE_WIDTH_M * 3 + 1.2, 3.4, 0.5, 0x4a5568);
-    frame.position.set(0, 1.7, 0.3);
-    root.add(frame);
-    const hole = box(LANE_WIDTH_M * 3 + 0.6, 3, 0.6, 0xaed7ee);
-    hole.position.set(0, 1.5, 0);
-    (hole.material as THREE.MeshToonMaterial).transparent = true;
-    (hole.material as THREE.MeshToonMaterial).opacity = 0.35;
-    root.add(hole);
-    const rotor = new THREE.Group();
-    rotor.position.set(0, 1.4, 0.1);
-    for (let i = 0; i < 4; i++) {
-      const blade = box(0.08, 2.6, 1.7, 0xd7eef8);
-      blade.rotation.y = (i * Math.PI) / 2;
-      (blade.material as THREE.MeshToonMaterial).transparent = true;
-      (blade.material as THREE.MeshToonMaterial).opacity = 0.7;
-      rotor.add(blade);
+    // 門體（頂蓋、玻璃、門片）：鏡頭從頂蓋上方越過時收起來，不會有一大片頂蓋塞滿畫面
+    const drum = new THREE.Group();
+    root.add(drum);
+    const R = 2.2;
+    const H = 2.9;
+    const metal = 0xb79a6a;
+    // 頂蓋與地面圓盤
+    const cap = part(new THREE.CylinderGeometry(R + 0.15, R + 0.15, 0.4, 40), metal) as THREE.Mesh;
+    cap.position.y = H + 0.2;
+    drum.add(cap);
+    const ring = new THREE.Mesh(new THREE.CylinderGeometry(R + 0.05, R + 0.05, 0.03, 40), new THREE.MeshBasicMaterial({ color: 0x8a7350 }));
+    ring.position.y = 0.015;
+    drum.add(ring);
+    // 弧形玻璃側牆（左右各一段，前後是出入口）
+    const glassMat = new THREE.MeshLambertMaterial({ color: 0xbfe3f2, transparent: true, opacity: 0.2, side: THREE.DoubleSide, depthWrite: false });
+    for (const start of [Math.PI * 0.2, Math.PI * 1.2]) {
+      const wall = new THREE.Mesh(new THREE.CylinderGeometry(R, R, H, 32, 1, true, start, Math.PI * 0.6), glassMat);
+      wall.position.y = H / 2;
+      drum.add(wall);
+      for (const a of [start, start + Math.PI * 0.6]) {
+        const post = part(new THREE.CylinderGeometry(0.06, 0.06, H, 8), metal) as THREE.Mesh;
+        post.position.set(Math.sin(a) * R, H / 2, Math.cos(a) * R);
+        drum.add(post);
+      }
     }
-    root.add(rotor);
-    // 大門外面：亮亮的街口
-    const outside = new THREE.Mesh(new THREE.PlaneGeometry(24, 10), new THREE.MeshBasicMaterial({ color: 0xfff1cf, fog: false }));
-    outside.position.set(0, 4, 8);
-    outside.rotation.y = Math.PI;
-    root.add(outside);
+    // 四片門片
+    const rotor = new THREE.Group();
+    drum.add(rotor);
+    const center = part(new THREE.CylinderGeometry(0.1, 0.1, H, 10), metal) as THREE.Mesh;
+    center.position.y = H / 2;
+    rotor.add(center);
+    const wingGlass = new THREE.MeshLambertMaterial({ color: 0xd7eef8, transparent: true, opacity: 0.25, side: THREE.DoubleSide, depthWrite: false });
+    for (let i = 0; i < 4; i++) {
+      const wing = new THREE.Group();
+      wing.rotation.y = (i * Math.PI) / 2;
+      const pane = new THREE.Mesh(new THREE.PlaneGeometry(R - 0.15, H - 0.2), wingGlass);
+      pane.position.set((R - 0.15) / 2 + 0.1, H / 2, 0);
+      wing.add(pane);
+      for (const [px, py, w, h] of [
+        [R / 2, H - 0.08, R - 0.1, 0.08],
+        [R / 2, 0.08, R - 0.1, 0.08],
+        [R - 0.08, H / 2, 0.08, H],
+      ] as const) {
+        const bar = part(new THREE.BoxGeometry(w, h, 0.06), metal, { box: 1.04 }) as THREE.Mesh;
+        bar.position.set(px, py, 0);
+        wing.add(bar);
+      }
+      rotor.add(wing);
+    }
+    // 門外的人行道、斑馬線、路燈
+    const sidewalk = new THREE.Mesh(new THREE.PlaneGeometry(16, 6), new THREE.MeshLambertMaterial({ color: 0x9c98a6 }));
+    sidewalk.rotation.x = -Math.PI / 2;
+    sidewalk.position.set(0, 0.01, 4);
+    root.add(sidewalk);
+    for (let i = -3; i <= 3; i++) {
+      const stripe = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 4), new THREE.MeshBasicMaterial({ color: 0xf2f2f2 }));
+      stripe.rotation.x = -Math.PI / 2;
+      stripe.position.set(i * 1.3, 0.02, 9.5);
+      root.add(stripe);
+    }
+    for (const side of [-1, 1]) {
+      const pole = part(new THREE.CylinderGeometry(0.07, 0.09, 4, 8), 0x2f3540) as THREE.Mesh;
+      pole.position.set(side * 5, 2, 6);
+      const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.3, 12, 10), new THREE.MeshBasicMaterial({ color: 0xffe2a0 }));
+      lamp.position.set(side * 5, 4.1, 6);
+      root.add(pole, lamp);
+    }
     const actor: Actor = { id: "finish", root, t: 0 };
     actor.update = (time) => {
-      rotor.rotation.y = reducedMotion ? 0.3 : time * 2.4;
+      // 門片跟著主角轉：主角永遠在兩片門片正中間（離門片 45°），穿過時不會撞到門片或中間的軸（R10）
+      const dz = Math.max(-6, Math.min(6, runnerAt.z - z));
+      const rx = Math.abs(runnerAt.x) < 0.05 ? DOOR_PATH_X : runnerAt.x;
+      rotor.rotation.y = Math.atan2(-dz, rx) - Math.PI / 4;
+      void time;
+      drum.visible = camera.position.z < z - 3.4;
     };
     return actor;
   }
@@ -397,7 +580,8 @@ export function createScene(options: SceneOptions): SceneHandle {
   const spots: Actor[] = [];
   const makeSpot = (z: number, side: number, type: string): Actor => {
     const char = make(type);
-    char.baseX = side * 4.4;
+    // 站在走道邊、桌椅與沙發前面（不和佈景重疊，R10）
+    char.baseX = side * 2.4;
     char.baseYaw = side > 0 ? Math.PI / 2 + 0.4 : -Math.PI / 2 - 0.4;
     char.root.position.z = z;
     scene.add(char.root, char.shadow);
@@ -444,6 +628,7 @@ export function createScene(options: SceneOptions): SceneHandle {
     }
     for (const [id, actor] of actors) {
       if (want.has(id)) continue;
+      for (const key of carriers.keys()) if (key.startsWith(`${id}c`)) carriers.delete(key);
       scene.remove(actor.root);
       if (actor.extra) scene.remove(actor.extra);
       dispose(actor.root);
@@ -487,21 +672,74 @@ export function createScene(options: SceneOptions): SceneHandle {
   let last = 0;
   let time = 0;
   let finishAt = -1;
+  /** 主角在畫面上的位置（旋轉門用來對齊門片） */
+  const runnerAt = { x: 0, z: 0 };
+  let finishFrom = { z: 0, x: 0 };
   let caughtAt = -1;
   let bossCatch: Char | null = null;
 
   function applyTheme(segment: number) {
     if (theme === segment) return;
     theme = segment;
-    floorMat.map = floorTex[segment];
-    wallMat.map = wallTex[segment];
-    floorMat.needsUpdate = true;
-    wallMat.needsUpdate = true;
-    (scene.fog as THREE.Fog).color.setHex(THEMES[segment].fog);
-    (scene.background as THREE.Color).setHex(THEMES[segment].fog);
-    backdropMat.map = backdrops[segment];
-    backdropMat.needsUpdate = true;
-    backdrop.visible = backdrops[segment] !== null;
+    const look = LOOKS[segment];
+    (scene.fog as THREE.Fog).color.setHex(look.fog);
+    (scene.background as THREE.Color).setHex(look.fog);
+    hemi.color.setHex(look.sky);
+    hemi.groundColor.setHex(look.ground);
+    sun.color.setHex(look.sun);
+    sun.position.set(...look.sunPos);
+  }
+
+  /**
+   * 障礙每格的位置：會動的障礙照 obstacleAt 移動（R6）；被撞到之後讓開（R10）：
+   * 布條、桌板往上收，東西滑到走道外側，人等拉住或跌倒的動作做完再走到走道外側。
+   */
+  function placeObstacle(actor: Actor, playerZ: number) {
+    const o = actor.obstacle!;
+    const char = actor.char;
+    const hit = actor.hitAt === undefined ? -1 : time - actor.hitAt;
+    if (MOVING.has(o.kind) && hit < 0) {
+      const at = obstacleAt(o, playerZ);
+      if (char) {
+        char.baseX = wx(at.x);
+        char.root.position.z = at.z;
+        const moving = Math.abs(at.x - o.lane) > 0.01;
+        if (o.kind === "walker") {
+          char.baseYaw = Math.PI;
+          actor.action = at.z > o.z + 0.05 ? "walk" : "phone";
+        } else {
+          const toward = wx(o.lane) - wx(o.from ?? o.lane) > 0 ? Math.PI / 2 : -Math.PI / 2;
+          char.baseYaw = o.kind === "crosser" && !moving ? Math.PI : toward;
+          actor.action = o.kind === "pusher" ? "push" : moving ? "walk" : "chat";
+        }
+      }
+      return;
+    }
+    if (hit < 0) return;
+    if (actor.lift) {
+      actor.lift.position.y = Math.min(1, hit / 0.4) * 1.6;
+      return;
+    }
+    if (char) {
+      // 人：拉住或跌倒的動作做完，往旁邊讓半條線（中間那條線往畫面左邊讓）
+      const k = Math.min(1, Math.max(0, (hit - 0.75) / 0.4));
+      const eased = k * k * (3 - 2 * k);
+      const fromX = wx(o.lane);
+      const side = fromX < -0.1 ? -1 : 1;
+      char.baseX = fromX + side * STEP_ASIDE * eased;
+      if (k > 0 && k < 1) {
+        char.baseYaw = side > 0 ? Math.PI / 2 : -Math.PI / 2;
+        actor.action = "walk";
+      } else if (k >= 1) {
+        char.baseYaw = Math.PI;
+        actor.action = "phone";
+      }
+      return;
+    }
+    // 東西：被撞翻後縮小消失（不會擋在主角接下來要跑過的地方）
+    const k = Math.min(1, Math.max(0, (hit - 0.2) / 0.35));
+    actor.root.scale.setScalar(Math.max(0.001, 1 - k * k));
+    actor.root.rotation.z = 0.35 * k;
   }
 
   const poseOf = (action: string, t: number) => {
@@ -532,36 +770,45 @@ export function createScene(options: SceneOptions): SceneHandle {
     // 衝出大門後主角繼續跑出門外、轉身歡呼；被攔下時主管出現在前面
     let z = sim.z;
     let x = wx(sim.x);
+    // 衝出大門：從目前的位置平順地跑過旋轉門、跑到門外 8 公尺處停下（不瞬移）
+    let outside = 0;
     if (finishing) {
-      if (finishAt < 0) finishAt = time;
-      const k = Math.min(1, (time - finishAt) / 0.9);
-      z = LAYOUT.total + 1.5 + 2.2 * k;
-      x = 0;
+      if (finishAt < 0) {
+        finishAt = time;
+        finishFrom = { z: sim.z, x };
+      }
+      outside = Math.min(1, (time - finishAt) / 1.5);
+      const k = 1 - (1 - outside) ** 2;
+      z = finishFrom.z + (LAYOUT.total + 8 - finishFrom.z) * k;
+      // 穿過旋轉門之前維持偏離中心的路線，出了門才回到中間
+      x = finishFrom.x * (1 - Math.min(1, Math.max(0, (z - LAYOUT.total - 2.6) / 3)));
+    } else if (sim.segment === 3) {
+      // 接近旋轉門：走偏離中心 0.8 公尺的路線，從兩片門片之間穿過去（不撞中間的軸、不穿過玻璃，R10）
+      const k = Math.min(1, Math.max(0, (5 - (LAYOUT.total - z)) / 3));
+      const target = Math.abs(x) < 0.2 ? DOOR_PATH_X : Math.sign(x) * DOOR_PATH_X;
+      x += (target - x) * k;
     }
+    runnerAt.x = x;
+    runnerAt.z = z;
     sync(z);
 
-    // 地板與牆面跟著跑：每 TILE 公尺才移一次，貼圖重複所以看不出接縫
-    const snapZ = Math.floor(z / TILE) * TILE;
-    floor.position.set(0, 0, snapZ + 60);
-    for (const wall of walls) wall.position.z = snapZ + 60;
-    floorTex.forEach((tex) => {
-      tex.repeat.set(1, 160 / 8);
-    });
-    wallTex.forEach((tex) => tex.repeat.set(160 / 16, 1));
-    backdrop.position.set(0, 12, z + 66);
-    backdrop.rotation.y = Math.PI;
+    environment.update(z, segment);
 
     // 主角
     const vx = dt > 0 ? (x - lastX) / dt : 0;
     lastX = x;
     let action = "run";
     if (snap.phase === "briefing") action = "ready";
-    else if (finishing) action = "cheer";
+    else if (finishing) action = outside < 0.8 ? "run" : "cheer";
     else if (caught) action = "held";
     else if (sim.stun?.kind === "held") action = "held";
     else if (sim.stun?.kind === "trip") action = "trip";
     else if (sim.stun) action = "ready";
     else if (sim.jumpTick > 0) action = "jump";
+    else if (sim.slideTick > 0) action = "slide";
+    // 擠進電梯的那一下
+    const elevator = LAYOUT.doors[0];
+    if (action === "run" && elevator && sim.segment === 2 && sim.z > elevator.z - 1.2 && sim.z < elevator.z + 1) action = "board";
     if (action !== runnerAction) {
       runnerAction = action;
       runnerT = 0;
@@ -569,13 +816,19 @@ export function createScene(options: SceneOptions): SceneHandle {
     runnerT += snap.paused ? 0 : dt * (snap.coffee ? 1.4 : 1);
     let pose;
     if (action === "jump") {
-      // 跳躍進度對應動作表裡「滯空」的那一段（0.5 秒）
+      // 跳躍進度對應動作表裡「滯空」的那一段（0.5 秒）；高度改成上升快、頂端停留久的弧線，
+      // 判定窗口（滯空中段）前後半個障礙長度都在腳下，跳過紙箱、椅子不穿模（R10）
       pose = ACTIONS.jump.fn((0.16 + sim.jumpProgress * 0.5) * 1.3);
+      pose.y = 1.15 * Math.sqrt(Math.max(0, Math.sin(Math.PI * sim.jumpProgress)));
+    } else if (action === "slide") {
+      pose = ACTIONS.slide.fn(sim.slideProgress * 0.6);
     } else if (action === "run") {
       pose = poseOf("run", runnerT);
       pose.roll = Math.max(-0.3, Math.min(0.3, -vx * 0.045));
     } else pose = poseOf(action, runnerT);
     runner.baseX = x;
+    // 跑出門外後轉身面向鏡頭歡呼
+    runner.baseYaw = finishing ? Math.PI * Math.min(1, Math.max(0, (outside - 0.75) / 0.25)) : 0;
     apply(runner, pose);
     runner.root.position.z = z;
     runner.shadow.position.z += z;
@@ -584,8 +837,16 @@ export function createScene(options: SceneOptions): SceneHandle {
     for (const actor of actors.values()) {
       actor.t += snap.paused ? 0 : dt;
       actor.update?.(actor.t, now);
+      if (actor.obstacle) placeObstacle(actor, sim.z);
+      // 被超過的障礙、同事、道具：快經過鏡頭前就收起來，不會有一大顆頭塞滿畫面下方
+      if (/^[ois]/.test(actor.id)) {
+        const visible = actor.root.position.z > z - 3;
+        actor.root.visible = visible;
+        if (actor.extra) actor.extra.visible = visible;
+      }
       if (actor.char && actor.action) {
-        const p = poseOf(actor.hitAt !== undefined ? "grab" : actor.action, actor.t);
+        const holds = actor.obstacle && (actor.obstacle.kind === "chatter" || actor.obstacle.kind === "crosser");
+        const p = poseOf(actor.hitAt !== undefined && holds && time - actor.hitAt < 1.2 ? "grab" : actor.action, actor.t);
         apply(actor.char, p);
         const refZ = actor.char === undefined ? 0 : actor.root.position.z;
         actor.char.shadow.position.z += refZ;
@@ -595,19 +856,27 @@ export function createScene(options: SceneOptions): SceneHandle {
         }
       }
     }
-    if (caught) {
-      if (caughtAt < 0) {
-        caughtAt = time;
-        const catcher = make("boss");
-        catcher.baseX = x;
-        catcher.baseYaw = Math.PI;
-        scene.add(catcher.root, catcher.shadow);
-        bossCatch = catcher;
-      }
-      if (bossCatch) {
-        const k = Math.min(1, (time - caughtAt) / 0.4);
-        bossCatch.root.position.z = z + 5 - 2.6 * k;
-        apply(bossCatch, poseOf("call", time));
+    for (const carrier of carriers.values()) {
+      carrier.t += snap.paused ? 0 : dt;
+      apply(carrier.char!, poseOf("carry", carrier.t));
+    }
+
+    // 主管從後面追（R2、F4）：距離低於 35 時出現在主角身後的畫面下緣，越近越靠近主角；追上時從背後抓住主角
+    const chasing = (snap.phase === "running" && sim.chase < CHASE.warnBelow) || caught;
+    if (chasing && !bossCatch) {
+      bossCatch = make("boss");
+      bossCatch.baseYaw = 0;
+      scene.add(bossCatch.root, bossCatch.shadow);
+    }
+    if (bossCatch) {
+      bossCatch.root.visible = bossCatch.shadow.visible = chasing;
+      if (chasing) {
+        if (caught && caughtAt < 0) caughtAt = time;
+        const behind = caught ? 0.95 : 1.1 + (Math.max(0, sim.chase) / CHASE.warnBelow) * 1.8;
+        const side = x > 0.3 ? -0.75 : 0.75;
+        bossCatch.baseX = x + side;
+        apply(bossCatch, poseOf(caught ? "grab" : "rush", time));
+        bossCatch.root.position.z = z - behind;
         bossCatch.shadow.position.z += bossCatch.root.position.z;
       }
     }
@@ -623,36 +892,52 @@ export function createScene(options: SceneOptions): SceneHandle {
       pos.needsUpdate = true;
     }
 
-    // 鏡頭：在主角後上方，一點點跟著左右移動；衝出大門時拉近
-    const zoom = finishing && !reducedMotion ? Math.min(1, (time - finishAt) / 1.2) : 0;
-    const back = 7.4 - 3.4 * zoom;
-    const height = 4.3 - 2 * zoom;
-    camera.position.set(x * (reducedMotion ? 0 : 0.45), height, z - back);
-    camera.lookAt(x * (reducedMotion ? 0 : 0.2), 1 + 0.4 * zoom, z + 9 - 5 * zoom);
+    // 鏡頭：在主角後上方，一點點跟著左右移動（位置與俯角由 resize 依畫面比例決定）。
+    // 衝出大門時照樣跟著主角，從旋轉門頂蓋上方越過去，稍微靠近、升高一點，看主角在門外轉身歡呼（只往上不往下，避免下墜感）
+    const settle = finishing ? 1 - (1 - outside) ** 2 : 0;
+    const camZ = z - rig.back + 1.5 * settle;
+    const height = rig.height + 0.7 * settle;
+    const ahead = 12;
+    camera.position.set(x * (reducedMotion ? 0 : 0.45), height, camZ);
+    camera.lookAt(x * (reducedMotion ? 0 : 0.2), height - Math.tan(rig.pitch) * ahead - 0.3 * settle, camZ + ahead);
     renderer.render(scene, camera);
   }
 
+  /** 鏡頭位置：主角後方多遠、多高，往下看幾度 */
+  const rig = { back: 7.4, height: 4.3, pitch: Math.atan(3.3 / 16.4) };
   function resize() {
     const w = parent.clientWidth || 1;
     const h = parent.clientHeight || 1;
     renderer.setSize(w, h, false);
-    camera.aspect = w / h;
-    // 比較寬的視窗要把鏡頭視角收窄，不然三條線會變得太小
-    camera.fov = w / h > 0.9 ? 46 : 55;
+    const aspect = w / h;
+    camera.aspect = aspect;
+    // 比較寬的視窗要把鏡頭視角收窄，不然三條線會變得太小；
+    // 比 3:4 更細長的手機畫面固定水平視角（和 3:4 時一樣寬），多出來的高度往上下延伸，三條線不會被切掉
+    const HALF = Math.tan(((55 / 2) * Math.PI) / 180) * 0.75;
+    camera.fov = aspect > 0.9 ? 46 : aspect >= 0.75 ? 55 : (2 * Math.atan(HALF / aspect) * 180) / Math.PI;
     camera.updateProjectionMatrix();
+    if (aspect < 0.75) {
+      // 直式手機（設計稿 A1～A6 的構圖）：鏡頭高一點、近一點，遠方消失點在畫面上方約 38%、主角在下方約 73%，
+      // 主角身後露出的地板少，被超過的東西很快離開畫面；三條線在主角身旁仍完整
+      const t = Math.tan(((camera.fov / 2) * Math.PI) / 180);
+      rig.back = 6.2;
+      rig.height = 5;
+      rig.pitch = Math.atan(0.24 * t);
+    } else {
+      rig.back = 7.4;
+      rig.height = 4.3;
+      rig.pitch = Math.atan(3.3 / 16.4);
+    }
   }
   resize();
 
-  void (async () => {
-    await Promise.all([0, 1, 2, 3].map(loadBackdrop));
+  // 佈景都是程式建的，不用等圖片下載；下一格才開始畫，讓畫面元件先掛好
+  queueMicrotask(() => {
     if (disposed.value) return;
-    if (failed) options.onError();
-    else {
-      applyTheme(Math.min(session.sim.segment, 3));
-      raf = requestAnimationFrame(frame);
-      options.onReady();
-    }
-  })();
+    applyTheme(Math.min(session.sim.segment, 3));
+    raf = requestAnimationFrame(frame);
+    options.onReady();
+  });
 
   function onSimEvent(event: SimEvent) {
     if (event.type === "hit" || event.type === "pickup") {
@@ -669,7 +954,6 @@ export function createScene(options: SceneOptions): SceneHandle {
         const actor = actors.get(id);
         if (actor) {
           actor.hitAt = time;
-          if (!actor.char) actor.root.scale.y = 0.35;
         }
       }
     }
@@ -716,8 +1000,7 @@ export function createScene(options: SceneOptions): SceneHandle {
       }
       actors.clear();
       dispose(scene);
-      for (const tex of [...floorTex, ...wallTex]) tex.dispose();
-      for (const tex of backdrops) tex?.dispose();
+      environment.dispose();
       renderer.dispose();
       // 馬上釋放 WebGL context，重複進出遊戲不會累積（H7）
       renderer.forceContextLoss();
