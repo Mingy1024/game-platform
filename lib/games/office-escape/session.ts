@@ -23,6 +23,8 @@ export type Snapshot = {
   speed: number;
   jump: number;
   stun: "held" | "trip" | "door" | "gaze" | null;
+  /** 耽誤還剩幾個 tick（沒有耽誤時是 0），儀表用來快轉時鐘 */
+  stunLeft: number;
   coffee: boolean;
   headphones: boolean;
   dnd: boolean;
@@ -217,6 +219,7 @@ export class GameSession {
       speed: sim.speed,
       jump: sim.jumpProgress,
       stun: sim.stun?.kind ?? null,
+      stunLeft: sim.stun?.left ?? 0,
       coffee: sim.coffeeLeft > 0,
       headphones: sim.headphonesLeft > 0,
       dnd: sim.dnd,

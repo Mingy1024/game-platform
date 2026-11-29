@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { LANE_WIDTH_M, FX } from "@/lib/games/office-escape/config";
-import { DOOR_STEP_SECONDS, JUMPABLE, LAYOUT, gazeLane, openDoorLane, type Obstacle } from "@/lib/games/office-escape/route";
+import { DOOR_STEP_SECONDS, JUMPABLE, LAYOUT, gazeLane, openDoorLane, type LinePool, type Obstacle } from "@/lib/games/office-escape/route";
 import type { GameSession } from "@/lib/games/office-escape/session";
 import type { SimEvent } from "@/lib/games/office-escape/sim";
 import { ACTIONS as ACTION_TABLE, apply, buildChar, part } from "./characters";
@@ -22,6 +22,8 @@ export type SceneHandle = {
   refresh(): void;
   /** 模擬事件（撞到東西、撿道具、完成），讓場景做出反應 */
   onSimEvent(event: SimEvent): void;
+  /** 突發事件說話的人頭頂在畫面上的位置（0–1，左上為原點）；看不到時回傳 null（F6） */
+  speakerAnchor(pool: LinePool): { x: number; y: number } | null;
   /** 目前同時存在的粒子數（測試用：確認不超過上限） */
   readonly particles: number;
 };
@@ -148,7 +150,7 @@ export function createScene(options: SceneOptions): SceneHandle {
   } catch (error) {
     console.error(error);
     options.onError();
-    return { destroy() {}, refresh() {}, onSimEvent() {}, particles: 0 };
+    return { destroy() {}, refresh() {}, onSimEvent() {}, speakerAnchor: () => null, particles: 0 };
   }
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.domElement.style.cssText = "position:absolute;inset:0;width:100%;height:100%;display:block";
@@ -673,6 +675,37 @@ export function createScene(options: SceneOptions): SceneHandle {
     }
   }
 
+  const headBox = new THREE.Box3();
+  const headPoint = new THREE.Vector3();
+  /** 找出這次突發事件是誰在說話：主管找目前這段離主角最近的視線區，其他找這段的事件點 */
+  function speakerOf(pool: LinePool): THREE.Object3D | null {
+    const sim = session.sim;
+    if (pool === "boss") {
+      let best: { root: THREE.Object3D; d: number } | null = null;
+      for (const zone of LAYOUT.gazes) {
+        const actor = actors.get(`g${zone.id}`);
+        if (zone.segment !== sim.segment || !actor?.extra) continue;
+        const d = Math.abs(zone.z + zone.length / 2 - sim.z);
+        if (!best || d < best.d) best = { root: actor.extra, d };
+      }
+      return best?.root ?? null;
+    }
+    const spot = LAYOUT.events.find((item) => item.pool === pool && item.segment === sim.segment);
+    return spot ? (actors.get(`s${spot.z}`)?.root ?? null) : null;
+  }
+  function speakerAnchor(pool: LinePool) {
+    const root = speakerOf(pool);
+    if (!root) return null;
+    headBox.setFromObject(root);
+    if (headBox.isEmpty()) return null;
+    headBox.getCenter(headPoint);
+    headPoint.y = headBox.max.y + 0.15;
+    headPoint.project(camera);
+    // 在鏡頭後面或離開畫面太遠就不跟著角色
+    if (headPoint.z > 1 || Math.abs(headPoint.x) > 1.2 || Math.abs(headPoint.y) > 1.2) return null;
+    return { x: (headPoint.x + 1) / 2, y: (1 - headPoint.y) / 2 };
+  }
+
   return {
     destroy() {
       disposed.value = true;
@@ -692,6 +725,7 @@ export function createScene(options: SceneOptions): SceneHandle {
     },
     refresh: resize,
     onSimEvent,
+    speakerAnchor,
     get particles() {
       return particleCount;
     },

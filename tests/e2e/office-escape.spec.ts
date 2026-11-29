@@ -889,3 +889,127 @@ test.describe("補充：帳號、排行榜", () => {
     await context.close();
   });
 });
+
+test.describe("補測：時鐘快轉、對話框位置、遊玩次數、名次狀態、其他分頁登出", () => {
+  /** 把玩家放到第 1 段的突發事件前面，等事件出現 */
+  async function toFirstEvent(page: Page) {
+    await enter(page);
+    await page.evaluate(() => {
+      const s = window.__officeEscape.session;
+      s.depart();
+      s.sim.z = 46 - 0.3;
+    });
+    await expect.poll(async () => (await snap(page)).event !== null, { timeout: 30_000, intervals: [50] }).toBe(true);
+  }
+
+  test("F6 突發事件的對話框從說話的同事頭上冒出來，不蓋到三個選項", async ({ page }) => {
+    await toFirstEvent(page);
+    const bubble = page.getByTestId("event-bubble");
+    await expect(bubble).toHaveAttribute("data-anchored", "speaker");
+    const box = (await bubble.boundingBox())!;
+    const option = (await page.getByTestId("event-option-0").boundingBox())!;
+    expect(box.y + box.height).toBeLessThan(option.y);
+    await page.waitForTimeout(400);
+    await page.getByTestId("scene").locator("..").screenshot({ path: ".scratch/office-escape/f6-bubble.png" });
+  });
+
+  test("F4 答錯時時鐘快轉 5 秒、變紅，下方顯示「被耽誤 5 秒」", async ({ page }) => {
+    await toFirstEvent(page);
+    const before = (await snap(page)).tick;
+    const wrong = (await snap(page)).event!.order.indexOf(2);
+    await page.keyboard.press(String(wrong + 1));
+    await expect(page.getByTestId("hud-lost")).toHaveText("被耽誤 5 秒");
+    await expect(page.getByTestId("hud-clock")).toHaveAttribute("data-alert", "true");
+    await page.getByTestId("scene").locator("..").screenshot({ path: ".scratch/office-escape/f4-clock.png" });
+    // 快轉完：時鐘至少比答題前多 5 秒（18:00:xx 的秒數），之後紅色與提示消失
+    expect((await snap(page)).tick - before).toBeGreaterThanOrEqual(5 * 120);
+    await expect(page.getByTestId("hud-lost")).toHaveCount(0, { timeout: 5_000 });
+    await expect(page.getByTestId("hud-clock")).not.toHaveAttribute("data-alert", "true", { timeout: 5_000 });
+  });
+
+  test("F4 被同事拉住：時鐘先快轉到耽誤結束的時間並變紅", async ({ page }) => {
+    await enter(page);
+    const target = await page.evaluate(() => {
+      const s = window.__officeEscape.session;
+      s.depart();
+      return s.sim.z;
+    });
+    expect(target).toBeGreaterThanOrEqual(0);
+    // 直接開始一次耽誤（和撞到同事同一個入口），看儀表的反應
+    await page.evaluate(() => (window.__officeEscape.session.sim as unknown as { startStun(kind: string, s: number): void }).startStun("held", 1.5));
+    await expect(page.getByTestId("hud-lost")).toHaveText("被耽誤 1.5 秒");
+    await expect(page.getByTestId("hud-clock")).toHaveAttribute("data-alert", "true");
+  });
+
+  test("L3 累計遊玩次數打開時：顯示在標題下方的資訊列，和其他遊戲同一個元件", async ({ page }) => {
+    await page.route("**/api/play-count/office-escape", (route) =>
+      route.request().method() === "GET" ? route.fulfill({ json: { count: 12345 } }) : route.continue(),
+    );
+    await page.goto(GAME);
+    const count = page.getByTestId("play-count");
+    await expect(count).toBeVisible();
+    await expect(count).toContainText("12,345");
+    await page.screenshot({ path: ".scratch/office-escape/l3-play-count.png" });
+  });
+
+  test("T6 「你的名次」：100 名外顯示差幾分；這張榜還沒有成績；整張榜是空的", async ({ browser }) => {
+    const context = await newBrowser(browser);
+    const page = await hydratedPage(context);
+    await postAsNew(page, [best(1200)]);
+    let mineBody: Record<string, unknown> = { rank: 150, score: 1200, total: 300, toTop100: 345 };
+    await page.route(`**${LB}/me?*`, (route) => route.fulfill({ json: mineBody }));
+    // 今日榜整張是空的（本機 D1 會有其他測試的成績，所以攔下來）
+    await page.route((url) => url.pathname === LB && url.searchParams.get("scope") === "daily", (route) =>
+      route.fulfill({ json: { scope: "daily", period: today(), total: 0, rows: [] } }),
+    );
+    await page.goto(GAME);
+    await page.getByTestId("rank-tab").click();
+    await page.getByTestId("rank-scope-all").click();
+    const row = page.getByTestId("rank-mine");
+    await expect(row).toHaveAttribute("data-kind", "ranked", { timeout: 15_000 });
+    await expect(row.getByTestId("rank-mine-rank")).toHaveText("#150");
+    await expect(row.getByTestId("rank-mine-note")).toContainText("再 345 分可以進前 100 名");
+
+    // 這張榜還沒有自己的成績
+    mineBody = { rank: null, score: null, total: 300, toTop100: null };
+    await page.getByTestId("rank-scope-week").click();
+    await expect(row).toHaveAttribute("data-kind", "none");
+    await expect(row.getByTestId("rank-mine-note")).toContainText("本週還沒有成績，玩一局就會上榜");
+
+    // 整張榜都沒有人（今日榜）
+    await page.getByTestId("rank-scope-daily").click();
+    await expect(page.getByTestId("rank-empty")).toBeVisible();
+    await expect(row).toHaveAttribute("data-kind", "none");
+    await expect(row.getByTestId("rank-mine-note")).toContainText("今天還沒有成績，玩一局就會上榜");
+    await context.close();
+  });
+
+  test("P11 登出後其他分頁的下班逃離辦公室紀錄也清空、變成未登入；再登入從帳號拿回來", async ({ browser }) => {
+    const context = await newBrowser(browser);
+    const sub = `e2e-oe-${unique()}`;
+    await context.addCookies([{ name: "fake_sub", value: sub, domain: "localhost", path: "/" }]);
+    const page = await hydratedPage(context);
+    await page.goto(GAME);
+    await page.getByTestId("login-button").first().click();
+    await expect(page.getByTestId("banner-ok")).toBeVisible();
+    const me = (await (await page.request.get("/api/me")).json()) as { playerId?: string };
+    const sync = await page.request.post(`${RECORDS}/sync`, { headers: { Origin: ORIGIN }, data: { syncId: `id-${unique()}`, playerId: me.playerId, bests: [best(6400)] } });
+    expect(sync.status()).toBe(200);
+
+    const other = await hydratedPage(context);
+    await other.goto(GAME);
+    await expect(other.getByTestId("record-all")).toHaveText("6,400", { timeout: 15_000 });
+
+    await page.goto("/me");
+    await page.getByRole("button", { name: "登出" }).click();
+    await expect(page.getByTestId("banner-info")).toHaveText(/已經登出了/);
+    await expect(other.getByTestId("record-all")).toHaveText("—", { timeout: 15_000 });
+    await expect(other.getByTestId("login-button").first()).toBeVisible();
+
+    await page.goto(GAME);
+    await page.getByTestId("login-button").first().click();
+    await expect(page.getByTestId("banner-ok")).toBeVisible();
+    await expect(page.getByTestId("record-all")).toHaveText("6,400", { timeout: 15_000 });
+    await context.close();
+  });
+});

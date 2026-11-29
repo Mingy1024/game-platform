@@ -3,7 +3,8 @@ import { u, useGame } from "~/games/office-escape/shared";
 import { SEGMENT_COUNT } from "@/lib/games/office-escape/config";
 import { LAYOUT } from "@/lib/games/office-escape/route";
 import { clockText, secondsToCall } from "@/lib/games/office-escape/scoring";
-import { fmt, formatNumber } from "@/lib/i18n/format";
+import { ClockFx, type ClockFxFrame } from "@/lib/games/office-escape/clock-fx";
+import { fmt, formatDecimal, formatNumber } from "@/lib/i18n/format";
 
 export type Popup = { id: number; text: string; tone: "good" | "bad" | "info" };
 
@@ -12,15 +13,26 @@ const props = defineProps<{ popups: Popup[]; labels: { pause: string; mute: stri
 defineEmits<{ pause: [] }>();
 const game = useGame();
 const text = computed(() => game.value.text);
+// 被耽誤時時鐘快轉、變紅並顯示損失秒數（F4）
+const clockFx = new ClockFx();
+const fx = shallowRef<ClockFxFrame>({ shown: 0, lostSeconds: null, alert: false, lostId: 0 });
+watch(
+  () => game.value.snapshot.value,
+  (s) => (fx.value = clockFx.update(s.tick, s.stunLeft, s.stun, performance.now())),
+  { immediate: true },
+);
 const view = computed(() => {
   const { snapshot, locale } = game.value;
   const s = snapshot.value;
-  const left = secondsToCall(s.tick);
+  const shown = fx.value.shown;
+  const left = secondsToCall(shown);
   const m = Math.floor(left / 60);
   const sec = Math.floor(left % 60);
   return {
     segment: s.segment,
-    clock: clockText(s.tick),
+    clock: clockText(shown),
+    alert: fx.value.alert,
+    lost: fx.value.lostSeconds === null ? null : fmt(text.value.hud.delayed, { seconds: formatDecimal(fx.value.lostSeconds, locale, Number.isInteger(fx.value.lostSeconds) ? 0 : 1) }),
     ratio: Math.max(0, Math.min(1, left / 90)),
     left: `${m}:${String(sec).padStart(2, "0")}`,
     urgent: left <= 10,
@@ -29,7 +41,6 @@ const view = computed(() => {
     coffee: s.coffee,
     headphones: s.headphones,
     dnd: s.dnd,
-    stun: s.stun,
     // 前方 2 秒內有障礙的線：在畫面上緣先提示（F2）
     warnings: [...new Set(LAYOUT.obstacles.filter((o) => o.segment === s.segment && o.z > s.z && o.z <= s.z + s.speed * 2).map((o) => o.lane))],
   };
@@ -85,9 +96,9 @@ const tone = { good: "var(--stage-on)", bad: "var(--stage-warn)", info: "var(--s
       <div :style="{ background: 'var(--stage-text)', borderRadius: u(16), padding: u(4), boxShadow: `0 ${u(4)} 0 color-mix(in srgb, var(--palette-black) 25%, transparent)` }">
         <div
           :style="{ border: `${u(2)} solid var(--office-ink)`, borderRadius: u(12), padding: `${u(2)} ${u(6)} ${u(4)}`, textAlign: 'center' }"
-          :class="view.stun && view.stun !== 'gaze' ? 'text-[var(--office-alert)]' : 'text-[var(--office-ink)]'"
+          :class="view.alert ? 'text-[var(--office-alert)]' : 'text-[var(--office-ink)]'"
         >
-          <div class="tabular-nums" :aria-label="text.hud.clock" :style="{ fontSize: u(28), fontWeight: 900, lineHeight: 1.1, whiteSpace: 'nowrap' }" data-testid="hud-clock">
+          <div class="tabular-nums" :aria-label="text.hud.clock" :style="{ fontSize: u(28), fontWeight: 900, lineHeight: 1.1, whiteSpace: 'nowrap' }" :data-alert="view.alert || undefined" data-testid="hud-clock">
             {{ view.clock }}
           </div>
         </div>
@@ -99,6 +110,15 @@ const tone = { good: "var(--stage-on)", bad: "var(--stage-warn)", info: "var(--s
         </div>
         <span class="tabular-nums" data-testid="hud-call">{{ view.left }}</span>
       </div>
+      <span
+        v-if="view.lost"
+        :key="fx.lostId"
+        class="ps-float self-center font-black"
+        role="status"
+        data-testid="hud-lost"
+        :style="{ fontSize: u(16), color: 'var(--office-alert)', background: 'var(--stage-text)', borderRadius: u(10), padding: `${u(2)} ${u(10)}`, whiteSpace: 'nowrap' }"
+        >{{ view.lost }}</span
+      >
     </div>
 
     <div class="pointer-events-auto absolute flex flex-col" :style="{ right: u(12), top: u(14), gap: u(8) }">

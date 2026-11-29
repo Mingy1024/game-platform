@@ -6,7 +6,7 @@ import type { Popup } from "./EscapeHud.vue";
 import { recordRun } from "@/lib/games/office-escape/records-store";
 import { reportPlay } from "@/lib/play-count/client";
 import type { SaveOutcome } from "@/lib/games/office-escape/records";
-import { randomSeed, taiwanDateKey } from "@/lib/games/office-escape/route";
+import { randomSeed, taiwanDateKey, type LinePool } from "@/lib/games/office-escape/route";
 import { recordSeen } from "@/lib/games/office-escape/seen";
 import { GameSession, type Snapshot } from "@/lib/games/office-escape/session";
 import { endingSound, soundFor } from "@/lib/games/office-escape/sound-mix";
@@ -45,6 +45,11 @@ provide(GAME, game);
 const phase = computed(() => snapshot.value.phase);
 const paused = computed(() => snapshot.value.paused);
 const hasEvent = computed(() => snapshot.value.event !== null);
+// 突發事件說話的人頭頂在畫面上的位置，對話框從那裡冒出來（F6）；快照每格更新，這裡跟著重算
+const speaker = computed(() => {
+  const event = snapshot.value.event;
+  return event ? (scene?.speakerAnchor(event.pool as LinePool) ?? null) : null;
+});
 const total = computed(() => snapshot.value.score);
 
 const status = ref<"loading" | "ready" | "error">("loading");
@@ -452,7 +457,7 @@ void formatDecimal;
           <div ref="canvas" class="ps-canvas absolute inset-0" data-testid="scene" />
 
           <EscapeHud v-if="(phase === 'running' || phase === 'briefing' || phase === 'finishing') && status === 'ready'" :popups="popups" :labels="base.stage" @pause="session.pause()" />
-          <EscapeEvent v-if="hasEvent && phase === 'running'" @answer="session.answer($event)" />
+          <EscapeEvent v-if="hasEvent && phase === 'running'" :anchor="speaker" @answer="session.answer($event)" />
           <EscapeBriefing v-if="phase === 'briefing' && status === 'ready' && !paused" @depart="session.depart()" />
           <EscapeFinal
             v-if="phase === 'final'"
