@@ -702,10 +702,12 @@ export function createScene(options: SceneOptions): SceneHandle {
   let last = 0;
   let time = 0;
   let finishAt = -1;
-  /** 進到大廳那段的時間（主角在電梯車廂裡）；-1：還沒到 */
-  let elevatorAt = -1;
-  /** 搭電梯的轉場門已經關上：只畫大廳，電梯廳和電梯不再出現 */
-  const afterElevator = () => elevatorAt >= 0 && time - elevatorAt >= ELEVATOR_RIDE.close;
+  /** 搭電梯的轉場門已經關上：只畫大廳，電梯廳和電梯不再出現。
+   *  轉場的計時在 session（snapshot.ride），和畫面上的電梯門同一個時鐘，不會門還沒關緊就換景 */
+  const afterElevator = () => {
+    const snap = session.getSnapshot();
+    return session.sim.segment >= 3 && (snap.ride === null || snap.ride >= ELEVATOR_RIDE.close);
+  };
   /** 沒擠上電梯、正在等下一班或剛等完（自己那部要開著讓主角走進去） */
   let doorRetry = false;
   /** 穿過旋轉門走哪一側（0：還沒進引導區） */
@@ -813,7 +815,8 @@ export function createScene(options: SceneOptions): SceneHandle {
       pausedDrawn = true;
     } else pausedDrawn = false;
     const segment = Math.min(sim.segment, 3);
-    applyTheme(segment);
+    // 燈光也等電梯門關上才換成大廳
+    applyTheme(segment === 3 && !afterElevator() ? 2 : segment);
 
     const finishing = snap.phase === "finishing";
     const caught = sim.caught;
@@ -847,7 +850,6 @@ export function createScene(options: SceneOptions): SceneHandle {
     sync(z);
 
     // 進到大廳那段（主角在電梯車廂裡）後，等轉場的電梯門關上才切換場景
-    if (sim.segment >= 3 && elevatorAt < 0) elevatorAt = time;
     environment.update(z, segment, afterElevator());
 
     // 主角
@@ -862,9 +864,10 @@ export function createScene(options: SceneOptions): SceneHandle {
     else if (sim.stun) action = "ready";
     else if (sim.jumpTick > 0) action = "jump";
     else if (sim.slideTick > 0) action = "slide";
-    // 撞到低空障礙後再往前跑：經過障礙底下時自動彎身鑽過去（障礙留在原位，不穿過身體，R10）
+    // 撞到低空障礙後再往前跑：經過障礙底下時自動彎身鑽過去（障礙留在原位，不穿過身體，R10）。
+    // 跌倒結束馬上跳也一樣：撞過的障礙已經不再判定，跳起來會穿過桌板，所以經過障礙底下時改成彎身
     let duck = -1;
-    if (action === "run") {
+    if (action === "run" || action === "jump") {
       for (const actor of actors.values()) {
         const o = actor.obstacle;
         if (!o || actor.hitAt === undefined || !SLIDEABLE.has(o.kind)) continue;
@@ -1002,7 +1005,7 @@ export function createScene(options: SceneOptions): SceneHandle {
   // 佈景都是程式建的，不用等圖片下載；下一格才開始畫，讓畫面元件先掛好
   queueMicrotask(() => {
     if (disposed.value) return;
-    applyTheme(Math.min(session.sim.segment, 3));
+    applyTheme(session.sim.segment >= 3 && !afterElevator() ? 2 : Math.min(session.sim.segment, 3));
     raf = requestAnimationFrame(frame);
     options.onReady();
   });
@@ -1017,7 +1020,6 @@ export function createScene(options: SceneOptions): SceneHandle {
     caughtAt = -1;
     doorSide = 0;
     doorRetry = false;
-    elevatorAt = -1;
     if (confetti) {
       scene.remove(confetti);
       confetti.geometry.dispose();

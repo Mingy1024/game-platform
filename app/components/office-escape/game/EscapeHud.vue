@@ -45,8 +45,9 @@ const view = computed(() => {
     coffee: s.coffee,
     headphones: s.headphones,
     dnd: s.dnd,
-    // 前方 2 秒內有障礙的線：在畫面上緣先提示（F2）；低空障礙每條擋住的線都提示
-    warnings: [...new Set(LAYOUT.obstacles.filter((o) => o.segment === s.segment && o.z > s.z && o.z <= s.z + s.speed * 2).flatMap((o) => o.lanes))],
+    // 前方 2 秒內有障礙的線：在畫面上緣先提示（F2）；低空障礙每條擋住的線都提示。
+    // 搭電梯轉場中不提示（會蓋住電梯的樓層燈，也還看不到大廳）
+    warnings: s.ride !== null ? [] : [...new Set(LAYOUT.obstacles.filter((o) => o.segment === s.segment && o.z > s.z && o.z <= s.z + s.speed * 2).flatMap((o) => o.lanes))],
   };
 });
 const chip = {

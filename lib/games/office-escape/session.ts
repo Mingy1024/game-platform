@@ -1,4 +1,4 @@
-import { EVENT, SEGMENT_COUNT, STEP } from "./config";
+import { ELEVATOR_RIDE, EVENT, SEGMENT_COUNT, STEP } from "./config";
 import { applyAction, autopilotAction } from "./autopilot";
 import { LAYOUT, rollRun, type Dir, type Run } from "./route";
 import { Sim, type SimEvent, type SimResult } from "./sim";
@@ -41,7 +41,13 @@ export type Snapshot = {
   eventIntro: number | null;
   event: { pool: string; line: number; arrows: Dir[]; progress: number } | null;
   result: SimResult | null;
+  /** 搭電梯到大廳的轉場已經播了幾秒（關門 → 下樓 → 開門）；沒在搭電梯是 null。
+   *  門板、場景切換、燈光、到站音效都讀這個值，所以不會各自計時而對不上 */
+  ride: number | null;
 };
+
+/** 搭電梯轉場的總長（秒） */
+export const ELEVATOR_RIDE_TOTAL = ELEVATOR_RIDE.close + ELEVATOR_RIDE.ride + ELEVATOR_RIDE.open;
 
 type Listener = () => void;
 type EventListener = (event: SessionEvent) => void;
@@ -68,6 +74,8 @@ export class GameSession {
   /** 暫停後繼續：這麼多秒內世界先不前進，玩家來得及把手放回去（E4） */
   private resumeDelay = 0;
   private finishingLeft = 0;
+  /** 搭電梯轉場播了幾秒；-1：沒在搭 */
+  private rideElapsed = -1;
   private snapshot: Snapshot;
   private listeners = new Set<Listener>();
   private eventListeners = new Set<EventListener>();
@@ -90,7 +98,8 @@ export class GameSession {
 
   // ---- 操作 ----
   depart() {
-    if (this.phase !== "briefing" || this.paused) return;
+    // 搭電梯轉場播完才能出發（門還關著、還沒到 1 樓）
+    if (this.phase !== "briefing" || this.paused || this.rideElapsed >= 0) return;
     this.phase = "running";
     this.accumulator = 0;
     this.emit({ type: "depart", segment: this.sim.segment });
@@ -120,7 +129,7 @@ export class GameSession {
   /** 滑動脫身：滑一個方向（R7）。準備時間內不算數；滑錯扣 0.5 秒 */
   swipe(dir: Dir) {
     if (this.phase !== "running" || this.paused || !this.sim.event) return;
-    if (this.eventElapsed < EVENT.introSeconds) return;
+    if (!this.introDone()) return;
     if (this.sim.swipe(dir) === "miss") this.eventElapsed += EVENT.missPenaltySeconds;
     if (!this.sim.event) this.eventElapsed = 0;
     else if (this.eventElapsed >= EVENT.introSeconds + EVENT.limitSeconds) {
@@ -155,6 +164,7 @@ export class GameSession {
     this.accumulator = 0;
     this.eventElapsed = 0;
     this.finishingLeft = 0;
+    this.rideElapsed = -1;
     this.emit({ type: "restart" });
     this.commit();
   }
@@ -165,6 +175,13 @@ export class GameSession {
     if (this.phase === "finishing") {
       this.finishingLeft -= Math.min(dt, 0.25) * this.timeScale;
       if (this.finishingLeft <= 0) this.toFinal();
+      return;
+    }
+    if (this.rideElapsed >= 0) {
+      // 搭電梯轉場：每格最多走 0.1 秒（分頁切回來不會整段跳過），暫停時不走
+      this.rideElapsed += Math.min(dt, 0.1) * this.timeScale;
+      if (this.rideElapsed >= ELEVATOR_RIDE_TOTAL) this.rideElapsed = -1;
+      this.commit();
       return;
     }
     if (this.phase !== "running") return;
@@ -221,6 +238,12 @@ export class GameSession {
   }
 
   // ---- 內部 ----
+  /** 脫身的準備時間結束了沒：時間是分格累加的浮點數，邊界留容差，
+   *  不同畫面更新率在剛好 1 秒那一格的判定都一樣（輸入判定和畫面共用這個） */
+  private introDone() {
+    return this.eventElapsed >= EVENT.introSeconds - 1e-9;
+  }
+
   private flush() {
     const events = this.sim.drain();
     for (const event of events) {
@@ -229,6 +252,8 @@ export class GameSession {
         // 一段結束：下一段的介紹
         this.phase = "briefing";
         this.accumulator = 0;
+        // 電梯廳走完＝擠進電梯：先播搭電梯下樓的轉場，播完才顯示大廳的段落介紹
+        if (event.index === 2) this.rideElapsed = 0;
       } else if (event.type === "finish") {
         this.phase = "finishing";
         this.finishingLeft = FINISHING_SECONDS;
@@ -270,9 +295,10 @@ export class GameSession {
       streak: sim.grazeStreak,
       score: sim.parts.time + sim.parts.graze + sim.parts.event + sim.parts.item,
       eventLeft: event ? Math.max(0, Math.min(EVENT.limitSeconds, EVENT.introSeconds + EVENT.limitSeconds - this.eventElapsed)) : null,
-      eventIntro: event ? Math.max(0, EVENT.introSeconds - this.eventElapsed) : null,
+      eventIntro: event ? (this.introDone() ? 0 : EVENT.introSeconds - this.eventElapsed) : null,
       event: event ? { pool: event.pool, line: event.dialogue.line, arrows: event.dialogue.arrows, progress: event.progress } : null,
       result: sim.result,
+      ride: this.rideElapsed >= 0 ? this.rideElapsed : null,
     };
   }
 

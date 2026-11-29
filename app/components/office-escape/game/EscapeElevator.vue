@@ -7,16 +7,15 @@ import { ELEVATOR_RIDE } from "@/lib/games/office-escape/config";
  * 1. 關門：鏡頭從電梯廳退進車廂（車廂內景從放大淡入到原尺寸），兩扇不鏽鋼門從兩側關上。
  * 2. 下樓：門上的樓層燈從 12 跳到 1、箭頭閃爍，門板上的燈光反射往上流動，畫面輕微晃動。
  * 3. 開門：到 1 樓「叮」、樓層燈轉白，門打開後鏡頭推出車廂，看到的就是大廳。
- * 減少動態效果：不晃、不推拉鏡頭、門板反光不流動，只淡入淡出。
- * 場景在門完全關上之後才換成大廳（scene.ts 的 afterElevator），所以不會偷看到下一段。
- * 暫停時轉場跟著停（和場景的時間一致）。
+ * 減少動態效果：不晃、不推拉鏡頭、門不滑動（門板淡入淡出）、反光不流動、箭頭不閃。
+ * 計時在 GameSession（snapshot.ride）：場景換成大廳（scene.ts 的 afterElevator）、燈光、到站音效都讀同一個值，
+ * 門完全關上之後才換成大廳，不會偷看到下一段；暫停時一起停。
  */
-const props = defineProps<{ reduced: boolean; paused: boolean }>();
-const emit = defineEmits<{ arrive: []; done: [] }>();
+const props = defineProps<{ ride: number; reduced: boolean }>();
+const emit = defineEmits<{ arrive: [] }>();
 const game = useGame();
 const text = computed(() => game.value.text);
 const { close: CLOSE, ride: RIDE, open: OPEN } = ELEVATOR_RIDE;
-const TOTAL = CLOSE + RIDE + OPEN;
 
 /** 車廂圖裡門口（已去背）與樓層顯示器的位置，單位是圖的百分比（圖 1024×1536 量出來的） */
 const OPENING = { left: 24.02, right: 24.02, top: 26.3, bottom: 16.41 };
@@ -24,27 +23,12 @@ const DISPLAY = { left: 35.5, width: 29, top: 18.2, height: 4.5 };
 /** 鏡頭在電梯廳時的放大倍率：門口大約蓋滿整個畫面 */
 const ZOOM_OUT = 1.9;
 
-const elapsed = ref(0);
-let raf = 0;
-let last = 0;
-let arrived = false;
-const tick = (now: number) => {
-  // 暫停或分頁切走回來時不跳過整段（每格最多算 0.1 秒）
-  const dt = last ? Math.min(0.1, (now - last) / 1000) : 0;
-  last = now;
-  if (!props.paused) elapsed.value += dt;
-  if (!arrived && elapsed.value >= CLOSE + RIDE) {
-    arrived = true;
-    emit("arrive");
-  }
-  if (elapsed.value >= TOTAL) {
-    emit("done");
-    return;
-  }
-  raf = requestAnimationFrame(tick);
-};
-onMounted(() => (raf = requestAnimationFrame(tick)));
-onBeforeUnmount(() => cancelAnimationFrame(raf));
+// 到 1 樓「叮」一聲（只響一次）
+watch(
+  () => props.ride >= CLOSE + RIDE,
+  (arrived) => arrived && emit("arrive"),
+  { immediate: true },
+);
 
 const clamp = (k: number) => Math.min(1, Math.max(0, k));
 const easeOut = (k: number) => 1 - (1 - clamp(k)) ** 3;
@@ -54,7 +38,7 @@ const easeInOut = (k: number) => {
 };
 
 const view = computed(() => {
-  const t = elapsed.value;
+  const t = props.ride;
   const opening = t - CLOSE - RIDE;
   // 門：0 開著、1 關上（關門比鏡頭慢一點起步，先看到車廂再看到門關）
   const shut = t < CLOSE ? easeInOut((t / CLOSE - 0.2) / 0.8) : opening < 0 ? 1 : 1 - easeInOut(opening / (OPEN * 0.75));
@@ -74,7 +58,11 @@ const view = computed(() => {
     shake: moving && !still ? Math.sin(t * 47) * 0.12 + Math.sin(t * 13) * 0.08 : 0,
     // 燈光反射往上流動（下樓的感覺）：0～1 循環
     sweep: moving && !still ? ((t - CLOSE) * 1.6) % 1 : -1,
-    blink: moving && (t * 3) % 1 < 0.6,
+    // 下樓中箭頭閃爍（減少動態效果時常亮）
+    arrowOn: !moving || still || (t * 3) % 1 < 0.6,
+    // 門往兩側滑開的比例（0 關上）；減少動態效果時門不滑動，改成門板淡入淡出
+    doorOffset: still ? 0 : 1 - shut,
+    doorOpacity: still ? shut : 1,
   };
 });
 
@@ -100,7 +88,8 @@ const pct = (value: number) => `${value}%`;
           :style="{
             width: '50.5%',
             left: side < 0 ? 0 : '49.5%',
-            transform: `translateX(${(1 - view.shut) * side * 101}%)`,
+            transform: `translateX(${view.doorOffset * side * 101}%)`,
+            opacity: view.doorOpacity,
           }"
         >
           <!-- 右門用同一張門板左右翻轉（黑色膠條都在門縫那側） -->
@@ -108,7 +97,7 @@ const pct = (value: number) => `${value}%`;
           <div v-if="view.sweep >= 0" class="oe-elevator-sweep absolute inset-x-0" :style="{ top: `${100 - view.sweep * 140}%` }" />
         </div>
         <!-- 兩扇門中間的接縫陰影 -->
-        <div class="oe-elevator-seam absolute inset-y-0" :style="{ opacity: view.shut ** 4 }" />
+        <div class="oe-elevator-seam absolute inset-y-0" :style="{ opacity: view.shut ** 4 * view.doorOpacity }" />
       </div>
       <img :src="ELEVATOR_ART.car" alt="" class="absolute inset-0 h-full w-full select-none" draggable="false" decoding="async" >
       <div
@@ -117,7 +106,7 @@ const pct = (value: number) => `${value}%`;
         :data-moving="view.moving"
         :style="{ left: pct(DISPLAY.left), width: pct(DISPLAY.width), top: pct(DISPLAY.top), height: pct(DISPLAY.height) }"
       >
-        <svg class="oe-elevator-arrow" :style="{ opacity: view.blink || !view.moving ? 1 : 0.15 }" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14l-7 11z" fill="currentColor" /></svg>
+        <svg class="oe-elevator-arrow" :style="{ opacity: view.arrowOn ? 1 : 0.15 }" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14l-7 11z" fill="currentColor" /></svg>
         <span>{{ view.floor }}F</span>
       </div>
     </div>

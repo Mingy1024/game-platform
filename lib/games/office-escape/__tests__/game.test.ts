@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { applyAction, autopilotAction, playAutopilot } from "../autopilot";
-import { CHASE, CLOCK, EVENT, MOVE, SEGMENTS, SEGMENT_COUNT, STEP, STOP_BEFORE_M, TICKS_PER_SECOND } from "../config";
+import { CHASE, CLOCK, ELEVATOR_RIDE, EVENT, MOVE, SEGMENTS, SEGMENT_COUNT, STEP, STOP_BEFORE_M, TICKS_PER_SECOND } from "../config";
 import { ELEVATOR_DEPTH, JUMPABLE, LAYOUT, MOVING, SLIDEABLE, obstacleAt, rollRun, segmentSpeed, openDoorLane, gazeLane, type Dir } from "../route";
 import { chasePoints, clockText, endingFor, escapePoints, grazeMultiplier, grazePoints, metersLeft, multiplierFor, timeScore, totalScore } from "../scoring";
-import { GameSession } from "../session";
+import { ELEVATOR_RIDE_TOTAL, GameSession } from "../session";
 import { Sim } from "../sim";
 
 const sec = (n: number) => Math.round(n * TICKS_PER_SECOND);
@@ -790,5 +790,55 @@ describe("2026-11-30 試玩回饋：脫身的準備時間與滑錯", () => {
     for (const dir of arrows) session.swipe(dir);
     expect(session.sim.event).toBeNull();
     expect(session.sim.parts.event).toBe(300);
+  });
+});
+
+describe("2026-11-30 Codex 審查（電梯轉場）第 1 輪的修正", () => {
+  const toRide = () => {
+    const session = new GameSession(5);
+    session.autopilot = true;
+    session.depart();
+    session.sim.segment = 2;
+    session.sim.z = 280;
+    for (let i = 0; i < 2000 && session.getSnapshot().ride === null; i++) session.update(1 / 60);
+    return session;
+  };
+  it("擠進電梯後轉場計時在 session：轉場中不能出發、暫停時不走、每格最多走 0.1 秒，播完才能出發", () => {
+    const session = toRide();
+    const snap = session.getSnapshot();
+    expect(snap.segment).toBe(3);
+    expect(snap.phase).toBe("briefing");
+    expect(snap.ride).toBeLessThan(0.05);
+    session.depart();
+    expect(session.getSnapshot().phase).toBe("briefing");
+    const before = session.getSnapshot().ride!;
+    session.update(1);
+    expect(session.getSnapshot().ride! - before).toBeCloseTo(0.1, 9);
+    session.pause();
+    session.update(0.1);
+    expect(session.getSnapshot().ride! - before).toBeCloseTo(0.1, 9);
+    session.resume();
+    for (let i = 0; i < 40; i++) session.update(0.1);
+    expect(session.getSnapshot().ride).toBeNull();
+    session.depart();
+    expect(session.getSnapshot().phase).toBe("running");
+    expect(ELEVATOR_RIDE_TOTAL).toBeCloseTo(ELEVATOR_RIDE.close + ELEVATOR_RIDE.ride + ELEVATOR_RIDE.open, 9);
+  });
+  it("轉場中重新開始：轉場清掉", () => {
+    const session = toRide();
+    session.restart();
+    expect(session.getSnapshot().ride).toBeNull();
+    expect(session.getSnapshot().segment).toBe(0);
+  });
+  it("脫身準備時間的邊界有浮點容差：累加到差一點點 1 秒時滑動照樣算數，畫面也顯示準備結束", () => {
+    const session = new GameSession(5);
+    session.depart();
+    session.sim.z = 46 - 0.3;
+    for (let i = 0; i < 400 && !session.sim.event; i++) session.update(1 / 60);
+    (session as unknown as { eventElapsed: number }).eventElapsed = EVENT.introSeconds - 1e-12;
+    session.update(0);
+    expect(session.getSnapshot().eventIntro).toBe(0);
+    session.swipe(session.sim.event!.dialogue.arrows[0]);
+    expect(session.sim.event!.progress).toBe(1);
   });
 });

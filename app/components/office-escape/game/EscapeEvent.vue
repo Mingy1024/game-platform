@@ -10,8 +10,8 @@ import { fmt, formatDecimal } from "@/lib/i18n/format";
  * 台詞從說話的人頭上冒出來；anchor 是頭頂在畫面上的位置（0–1），看不到人時放在箭頭上方。
  * 滑動由遊戲畫面接收（這層不攔指標事件），電腦用方向鍵或 WASD。
  */
-/** missId：滑錯的次數（每次加一，目前那張箭頭抖一下） */
-const props = defineProps<{ anchor: { x: number; y: number } | null; missId: number }>();
+/** miss：最近一次滑錯（id 每次加一、index 是滑錯的那張箭頭）；滑對、新事件時清掉，只有滑錯的那張抖一下、框變紅 */
+const props = defineProps<{ anchor: { x: number; y: number } | null; miss: { id: number; index: number } | null }>();
 const game = useGame();
 const text = computed(() => game.value.text);
 const view = computed(() => {
@@ -111,9 +111,9 @@ const RING = 2 * Math.PI * 15;
       <ol class="flex" :style="{ gap: u(14), opacity: view.ready ? 0.55 : 1, transition: 'opacity 0.2s' }">
         <li
           v-for="(dir, index) in view.arrows"
-          :key="index === view.progress ? `${index}-${props.missId}` : index"
+          :key="props.miss?.index === index ? `${index}-${props.miss.id}` : index"
           role="img"
-          :class="index === view.progress && props.missId > 0 ? 'oe-miss' : ''"
+          :class="props.miss?.index === index && index === view.progress ? 'oe-miss' : ''"
           :aria-label="fmt(text.event.stepAria, { n: index + 1, dir: dirName(dir) })"
           :data-testid="`event-arrow-${index}`"
           :data-dir="dir"

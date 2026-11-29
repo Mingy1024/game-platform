@@ -59,10 +59,11 @@ const newLines = ref(0);
 const sharing = ref(false);
 const fullscreen = ref(false);
 const popups = ref<Popup[]>([]);
-/** 滑動脫身滑錯的次數（每次加一，箭頭抖一下） */
-const missId = ref(0);
-/** 搭電梯到大廳的轉場播放中（段落介紹等轉場結束才出現） */
-const riding = ref(false);
+/** 滑動脫身最近一次滑錯（id 每次加一、滑錯的箭頭）；滑對或新事件時清掉 */
+const miss = ref<{ id: number; index: number } | null>(null);
+let missCount = 0;
+/** 搭電梯到大廳的轉場播放中（計時在 session 裡，和場景切換共用；段落介紹等轉場結束才出現） */
+const riding = computed(() => snapshot.value.ride !== null);
 const reduced = useMediaQuery("(prefers-reduced-motion: reduce)");
 // 減少動態效果：突發事件不放慢（session 只改世界速度，限時照算）
 watch([session, reduced], ([current, value]) => (current.reduceMotion = value), { immediate: true });
@@ -229,7 +230,7 @@ watch(
           popup(event.success ? fmt(e.best, { points: event.points }) : event.reason === "timeout" ? e.timeout : e.wrong, event.success ? "good" : "bad");
         } else if (event.type === "escape-miss") {
           sound.play("delay-tick.mp3");
-          missId.value += 1;
+          miss.value = { id: ++missCount, index: event.index };
           popup(props.text.event.miss, "bad");
         } else if (event.type === "caught") {
           popup(t.caught, "bad");
@@ -239,18 +240,14 @@ watch(
           if (event.delta < 0 && event.distance < 35 && event.distance - event.delta >= 35) popup(t.warn, "bad");
         } else if (event.type === "segment" && event.index < 3) {
           sound.play("ui-click.mp3");
-          // 電梯廳走完＝擠進電梯：播搭電梯下樓的轉場
-          if (event.index === 2) riding.value = true;
         } else if (event.type === "finish") {
           sound.play("door-spin.mp3");
         } else {
           const name = soundFor(event as SimEvent);
           if (name) sound.play(name);
         }
-        if (event.type === "restart") {
-          popups.value = [];
-          riding.value = false;
-        }
+        if (event.type === "restart") popups.value = [];
+        if (event.type === "event" || event.type === "escape" || event.type === "restart") miss.value = null;
         if (event.type === "final") {
           const result = event.result;
           sound.play(endingSound(result.ending, result.hidden));
@@ -279,7 +276,7 @@ function again() {
   outcome.value = null;
   sharing.value = false;
   popups.value = [];
-  riding.value = false;
+  miss.value = null;
   sound.cancelScheduled();
   session.value = new GameSession(randomSeed());
 }
@@ -486,10 +483,11 @@ void formatDecimal;
         >
           <div ref="canvas" class="ps-canvas absolute inset-0" data-testid="scene" />
 
+          <!-- 搭電梯轉場畫在儀表下面：暫停、音量按鈕在轉場中也看得到、按得到 -->
+          <EscapeElevator v-if="riding" :ride="snapshot.ride ?? 0" :reduced="reduced" @arrive="sound.play('chime.mp3')" />
           <EscapeHud v-if="(phase === 'running' || phase === 'briefing' || phase === 'finishing') && status === 'ready'" :popups="popups" :labels="base.stage" @pause="session.pause()" />
-          <EscapeEvent v-if="hasEvent && phase === 'running'" :anchor="speaker" :miss-id="missId" />
+          <EscapeEvent v-if="hasEvent && phase === 'running'" :anchor="speaker" :miss="miss" />
           <EscapeBriefing v-if="phase === 'briefing' && status === 'ready' && !paused && !riding" @depart="session.depart()" />
-          <EscapeElevator v-if="riding" :reduced="reduced" :paused="paused" @arrive="sound.play('chime.mp3')" @done="riding = false" />
           <EscapeFinal
             v-if="phase === 'final'"
             :outcome="outcome"
