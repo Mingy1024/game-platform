@@ -340,7 +340,7 @@ export const vi: Dictionary = {
       "Tan ca thoát khỏi văn phòng là trò chơi chạy trong văn phòng: vuốt trái phải để đổi làn, vuốt lên để nhảy, vuốt xuống để trượt. Né đồng nghiệp hay bắt chuyện và quản lý dự án đi tuần, đừng để sếp phía sau đuổi kịp, lao ra cửa công ty là tan làm. Chơi được trên điện thoại và máy tính.",
     tags: ["4 chặng mỗi ván", "Chơi bằng một ngón tay"],
     chip: "4 chặng · khoảng 1 phút",
-    heroAlt: "Nhân viên đeo ba lô chạy dọc hành lang văn phòng",
+    heroAlt: "Đến giờ tan làm, nhân viên trượt qua dưới tấm bàn dài do đồng nghiệp khiêng, sếp đuổi theo phía sau",
     board: {
       title: "Máy chấm công",
       subtitle: "Chuông tan làm 18:00 · Sếp đang đuổi phía sau",
