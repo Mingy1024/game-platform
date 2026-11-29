@@ -568,7 +568,7 @@ export const pt: Dictionary = {
         fast: { title: "Saída relâmpago!", body: "Fora antes das 18:01:00, ×2,0" },
         ontime: { title: "Ponto batido", body: "Saiu depois das 18:01:00, multiplicador ×1.5" },
         overtime: { title: "Final de hora extra", body: "O chefe te pegou e levou para uma reunião, multiplicador ×1.0" },
-        hidden: { title: "Final secreto: saída perfeita", body: "Nenhuma batida, nunca segurado, todas as fugas de primeira. Uma esquina ao pôr do sol" },
+        hidden: { title: "Final secreto: saída perfeita", body: "Nenhuma batida, nunca segurado, todas as fugas bem-sucedidas. Uma esquina ao pôr do sol" },
       },
       short: "Faltavam {meters} m até a porta",
       clock: "Saiu às {time}",

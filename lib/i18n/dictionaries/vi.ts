@@ -567,7 +567,7 @@ export const vi: Dictionary = {
         fast: { title: "Tan ca siêu tốc!", body: "Lao ra cổng trước 18:01:00, hệ số ×2,0" },
         ontime: { title: "Tan ca đúng giờ", body: "Ra cửa sau 18:01:00, hệ số ×1.5" },
         overtime: { title: "Kết thúc tăng ca", body: "Bị sếp bắt và kéo vào họp đột xuất, hệ số ×1.0" },
-        hidden: { title: "Kết thúc ẩn: tan làm không lỗi", body: "Không va chạm, không bị giữ lại, thoát thân ngay lần đầu. Góc phố lúc hoàng hôn" },
+        hidden: { title: "Kết thúc ẩn: tan làm không lỗi", body: "Không va chạm, không bị giữ lại, lần thoát thân nào cũng thành công. Góc phố lúc hoàng hôn" },
       },
       short: "Còn {meters} m nữa tới cửa",
       clock: "Ra cổng lúc {time}",

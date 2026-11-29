@@ -1,5 +1,5 @@
 import { CHASE, DELAY, HIT, LANES, MOVE, SCORE, SEGMENT_COUNT, SEGMENTS, STEP, STOP_BEFORE_M, TICKS_PER_SECOND, type Lane } from "./config";
-import { ELEVATOR_DEPTH, GAZE_LENGTH, HOLDS, JUMPABLE, LAYOUT, SLIDEABLE, gazeLane, openDoorLane, type Dialogue, type Dir, type LinePool, type Run } from "./route";
+import { DUCK_UNDER_M, ELEVATOR_DEPTH, GAZE_LENGTH, HOLDS, JUMPABLE, LAYOUT, SLIDEABLE, gazeLane, openDoorLane, type Dialogue, type Dir, type LinePool, type Run } from "./route";
 import { chasePoints, endingFor, escapePoints, grazePoints, metersLeft, timeScore, totalScore, type Ending, type ScoreParts } from "./scoring";
 
 /**
@@ -69,6 +69,8 @@ export class Sim {
   private laneLeft = 0;
   /** 換線途中按了跳或滑行：換完線馬上做（不然那一下會被吃掉） */
   private queued: "jump" | "slide" | null = null;
+  /** 撞到低空障礙後要彎身鑽過去，鑽到這個位置（公尺）以前按跳先排隊，鑽出來才跳（不會從障礙底下跳穿桌板） */
+  private duckUntil = -Infinity;
   /** 0 表示沒在跳；1..JUMP_TICKS 是跳躍進度 */
   jumpTick = 0;
   /** 0 表示沒在滑；1..SLIDE_TICKS 是滑行進度（R4） */
@@ -126,6 +128,10 @@ export class Sim {
   get low() {
     return this.slideTick > SLIDE_TICKS * MOVE.lowFrom && this.slideTick < SLIDE_TICKS * MOVE.lowTo;
   }
+  /** 撞到低空障礙後正在彎身鑽過去（畫面照這個彎身） */
+  get ducking() {
+    return this.z < this.duckUntil;
+  }
   get slideProgress() {
     return this.slideTick === 0 ? 0 : this.slideTick / SLIDE_TICKS;
   }
@@ -156,7 +162,7 @@ export class Sim {
 
   jump() {
     if (this.over || this.stun || this.event || this.jumpTick > 0 || this.slideTick > 0) return;
-    if (this.laneLeft > 0) {
+    if (this.laneLeft > 0 || this.ducking) {
       this.queued = "jump";
       return;
     }
@@ -239,7 +245,7 @@ export class Sim {
       if (this.laneLeft === 0) this.x = this.lane;
     }
     // 換線途中排隊的跳躍或滑行：換完線且能動時執行；脫身期間先保留，脫身成功後接著做（被拉住時 startStun 會清掉）
-    if (this.queued && this.laneLeft === 0 && !this.event && !this.stun) {
+    if (this.queued && this.laneLeft === 0 && !this.event && !this.stun && !(this.queued === "jump" && this.ducking)) {
       const queued = this.queued;
       this.queued = null;
       if (queued === "jump") this.jump();
@@ -297,6 +303,7 @@ export class Sim {
         } else {
           this.out.push({ type: "hit", kind: "trip", id: o.id });
           this.startStun("trip", DELAY.trip);
+          if (SLIDEABLE.has(o.kind)) this.duckUntil = o.z + DUCK_UNDER_M;
         }
         // 停在障礙前面，不和障礙重疊（R10）
         this.z = Math.min(this.z, o.z - STOP_BEFORE_M);

@@ -567,7 +567,7 @@ export const ja: Dictionary = {
         fast: { title: "秒速退勤！", body: "18:01:00 前に玄関を脱出、倍率 ×2.0" },
         ontime: { title: "定時退勤", body: "18:01:00 以降に脱出、倍率 ×1.5" },
         overtime: { title: "残業エンド", body: "上司に捕まって臨時会議へ、倍率 ×1.0" },
-        hidden: { title: "隠しエンド：ノーミス退社", body: "一度もぶつからず、捕まらず、脱出も一発成功。夕焼けの街角" },
+        hidden: { title: "隠しエンド：ノーミス退社", body: "一度もぶつからず、捕まらず、脱出も全部成功。夕焼けの街角" },
       },
       short: "出口まであと {meters} m",
       clock: "{time} に脱出",

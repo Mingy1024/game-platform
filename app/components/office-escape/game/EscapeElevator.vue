@@ -23,6 +23,14 @@ const DISPLAY = { left: 35.5, width: 29, top: 18.2, height: 4.5 };
 /** 鏡頭在電梯廳時的放大倍率：門口大約蓋滿整個畫面 */
 const ZOOM_OUT = 1.9;
 
+// 車廂圖還沒載好或載入失敗：整個框改成不鏽鋼底色（門口一樣被遮住），換景不會露出來
+const carReady = ref(false);
+const carImage = ref<HTMLImageElement | null>(null);
+onMounted(() => {
+  const image = carImage.value;
+  if (image?.complete && image.naturalWidth > 0) carReady.value = true;
+});
+
 // 到 1 樓「叮」一聲（只響一次）
 watch(
   () => props.ride >= CLOSE + RIDE,
@@ -75,6 +83,7 @@ const pct = (value: number) => `${value}%`;
       class="oe-elevator-car absolute"
       :style="{
         opacity: view.carOpacity,
+        background: carReady ? undefined : 'var(--office-steel-deep)',
         transform: `translate(-50%, calc(-50% + ${view.shake}cqh)) scale(${view.scale})`,
         transformOrigin: `50% ${OPENING.top + (100 - OPENING.top - OPENING.bottom) / 2}%`,
       }"
@@ -93,13 +102,13 @@ const pct = (value: number) => `${value}%`;
           }"
         >
           <!-- 右門用同一張門板左右翻轉（黑色膠條都在門縫那側） -->
-          <div class="absolute inset-0 bg-[length:100%_100%]" :style="{ backgroundImage: `url(${ELEVATOR_ART.door})`, transform: side > 0 ? 'scaleX(-1)' : undefined }" />
+          <div class="absolute inset-0 bg-[length:100%_100%]" :style="{ backgroundColor: 'var(--office-steel)', backgroundImage: `url(${ELEVATOR_ART.door})`, transform: side > 0 ? 'scaleX(-1)' : undefined }" />
           <div v-if="view.sweep >= 0" class="oe-elevator-sweep absolute inset-x-0" :style="{ top: `${100 - view.sweep * 140}%` }" />
         </div>
         <!-- 兩扇門中間的接縫陰影 -->
         <div class="oe-elevator-seam absolute inset-y-0" :style="{ opacity: view.shut ** 4 * view.doorOpacity }" />
       </div>
-      <img :src="ELEVATOR_ART.car" alt="" class="absolute inset-0 h-full w-full select-none" draggable="false" decoding="async" >
+      <img ref="carImage" :src="ELEVATOR_ART.car" alt="" :style="{ visibility: carReady ? 'visible' : 'hidden' }" class="absolute inset-0 h-full w-full select-none" draggable="false" decoding="async" @load="carReady = true" >
       <div
         class="oe-elevator-display absolute flex items-center justify-center tabular-nums"
         data-testid="elevator-floor"

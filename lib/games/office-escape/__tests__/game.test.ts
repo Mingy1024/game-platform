@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { applyAction, autopilotAction, playAutopilot } from "../autopilot";
 import { CHASE, CLOCK, ELEVATOR_RIDE, EVENT, MOVE, SEGMENTS, SEGMENT_COUNT, STEP, STOP_BEFORE_M, TICKS_PER_SECOND } from "../config";
-import { ELEVATOR_DEPTH, JUMPABLE, LAYOUT, MOVING, SLIDEABLE, obstacleAt, rollRun, segmentSpeed, openDoorLane, gazeLane, type Dir } from "../route";
+import { DUCK_UNDER_M, ELEVATOR_DEPTH, JUMPABLE, LAYOUT, MOVING, SLIDEABLE, obstacleAt, rollRun, segmentSpeed, openDoorLane, gazeLane, type Dir } from "../route";
 import { chasePoints, clockText, endingFor, escapePoints, grazeMultiplier, grazePoints, metersLeft, multiplierFor, timeScore, totalScore } from "../scoring";
 import { ELEVATOR_RIDE_TOTAL, GameSession } from "../session";
 import { Sim } from "../sim";
@@ -840,5 +840,75 @@ describe("2026-11-30 Codex 審查（電梯轉場）第 1 輪的修正", () => {
     expect(session.getSnapshot().eventIntro).toBe(0);
     session.swipe(session.sim.event!.dialogue.arrows[0]);
     expect(session.sim.event!.progress).toBe(1);
+  });
+});
+
+describe("2026-11-30 Codex 審查（電梯轉場）第 2 輪的修正", () => {
+  const toEvent = () => {
+    const session = new GameSession(5);
+    session.depart();
+    session.sim.z = 46 - 0.3;
+    for (let i = 0; i < 400 && !session.sim.event; i++) session.update(1 / 60);
+    return session;
+  };
+  it("滑錯扣到剛好用完時間：不管浮點誤差都算失敗", () => {
+    const session = toEvent();
+    const arrows = [...session.sim.event!.dialogue.arrows];
+    const wrong = (["up", "down", "left", "right"] as Dir[]).find((d) => d !== arrows[0])!;
+    (session as unknown as { eventElapsed: number }).eventElapsed = EVENT.introSeconds - 1e-12;
+    for (let i = 0; i < EVENT.limitSeconds / EVENT.missPenaltySeconds; i++) session.swipe(wrong);
+    expect(session.sim.event).toBeNull();
+    expect(session.sim.parts.event).toBe(0);
+    expect(session.sim.stun?.kind).toBe("held");
+  });
+  it("事件在卡頓的那一格中間出現：一次更新 0.5 秒和分兩次 0.25 秒，準備時間剩的一樣", () => {
+    const start = () => {
+      const session = new GameSession(5);
+      session.depart();
+      session.sim.z = 46 - 0.3;
+      return session;
+    };
+    const once = start();
+    once.update(0.5);
+    const twice = start();
+    twice.update(0.25);
+    twice.update(0.25);
+    expect(once.getSnapshot().event).not.toBeNull();
+    expect(once.getSnapshot().eventIntro!).toBeCloseTo(twice.getSnapshot().eventIntro!, 9);
+  });
+  it("撞到低空障礙後馬上跳：鑽出障礙底下才跳（排隊），不會從桌板底下跳穿", () => {
+    const o = firstOf("board");
+    const sim = new Sim(rollRun(1));
+    placeBefore(sim, o.z, o.lanes[0]);
+    sim.step();
+    expect(sim.stun?.kind).toBe("trip");
+    while (sim.stun) sim.step();
+    expect(sim.ducking).toBe(true);
+    sim.jump();
+    expect(sim.jumpTick).toBe(0);
+    for (let i = 0; i < 200 && sim.z < o.z + DUCK_UNDER_M; i++) {
+      sim.step();
+      if (sim.z < o.z + DUCK_UNDER_M - 1e-9) expect(sim.jumpTick).toBe(0);
+    }
+    sim.step();
+    expect(sim.jumpTick).toBeGreaterThan(0);
+  });
+  it("段落介紹或搭電梯時暫停再繼續：不留 1 秒緩衝到出發後；重新開始也清掉", () => {
+    const session = new GameSession(3);
+    session.pause();
+    session.resume();
+    session.depart();
+    const z = session.sim.z;
+    session.update(0.25);
+    expect(session.sim.z).toBeGreaterThan(z);
+    const other = new GameSession(3);
+    other.depart();
+    other.pause();
+    other.resume();
+    other.restart();
+    other.depart();
+    const z2 = other.sim.z;
+    other.update(0.25);
+    expect(other.sim.z).toBeGreaterThan(z2);
   });
 });

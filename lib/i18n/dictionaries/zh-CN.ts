@@ -567,7 +567,7 @@ export const zhCN: Dictionary = {
         fast: { title: "秒速下班！", body: "18:01:00 前就冲出大门，倍率 ×2.0" },
         ontime: { title: "准时下班", body: "18:01:00 后冲出大门，倍率 ×1.5" },
         overtime: { title: "加班结局", body: "被主管追上，拉去开临时会议，倍率 ×1.0" },
-        hidden: { title: "隐藏结局：零失误下班", body: "没撞到、没被拉住、一次就脱身，夕阳下的街口" },
+        hidden: { title: "隐藏结局：零失误下班", body: "没撞到、没被拉住、每次脱身都成功，夕阳下的街口" },
       },
       short: "离大门还有 {meters} 米",
       clock: "{time} 冲出大门",

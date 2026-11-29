@@ -567,7 +567,7 @@ export const ko: Dictionary = {
         fast: { title: "초고속 퇴근!", body: "18:01:00 전에 정문 탈출, 배율 ×2.0" },
         ontime: { title: "정시 퇴근", body: "18:01:00 이후 정문 탈출, 배율 ×1.5" },
         overtime: { title: "야근 엔딩", body: "상사에게 잡혀 긴급 회의로, 배율 ×1.0" },
-        hidden: { title: "숨겨진 엔딩: 무실수 퇴근", body: "한 번도 부딪히지 않고 붙잡히지 않고 탈출도 한 번에. 노을 진 길모퉁이" },
+        hidden: { title: "숨겨진 엔딩: 무실수 퇴근", body: "한 번도 부딪히지 않고 붙잡히지 않고 탈출도 모두 성공. 노을 진 길모퉁이" },
       },
       short: "정문까지 {meters}m 남음",
       clock: "{time}에 탈출",

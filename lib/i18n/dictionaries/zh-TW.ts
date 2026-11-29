@@ -570,7 +570,7 @@ export const zhTW = {
         fast: { title: "秒速下班！", body: "18:01:00 前就衝出大門，倍率 ×2.0" },
         ontime: { title: "準時下班", body: "18:01:00 後衝出大門，倍率 ×1.5" },
         overtime: { title: "加班結局", body: "被主管追上，拉去開臨時會議，倍率 ×1.0" },
-        hidden: { title: "隱藏結局：零失誤下班", body: "沒撞到、沒被拉住、一次就脫身，夕陽下的街口" },
+        hidden: { title: "隱藏結局：零失誤下班", body: "沒撞到、沒被拉住、每次脫身都成功，夕陽下的街口" },
       },
       short: "離大門還有 {meters} 公尺",
       clock: "{time} 衝出大門",

@@ -70,6 +70,8 @@ export type Layout = {
 export const ELEVATOR_FROM_END = 2;
 /** 電梯車廂的深度（公尺） */
 export const ELEVATOR_DEPTH = 3;
+/** 撞到低空障礙後，離障礙前後多遠要彎身鑽過去（公尺）；這段距離內按跳先排隊，鑽出來才跳 */
+export const DUCK_UNDER_M = 0.65;
 /** 電梯門每條線開著的秒數（循環 3 條線輪流開） */
 export const DOOR_STEP_SECONDS = 1.2;
 /** 主管視線每條線停留的秒數 */

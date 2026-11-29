@@ -132,7 +132,7 @@ export class GameSession {
     if (!this.introDone()) return;
     if (this.sim.swipe(dir) === "miss") this.eventElapsed += EVENT.missPenaltySeconds;
     if (!this.sim.event) this.eventElapsed = 0;
-    else if (this.eventElapsed >= EVENT.introSeconds + EVENT.limitSeconds) {
+    else if (this.expired()) {
       this.eventElapsed = 0;
       this.sim.escapeTimeout();
     }
@@ -148,7 +148,8 @@ export class GameSession {
     if (!this.paused) return;
     this.paused = false;
     this.accumulator = 0;
-    this.resumeDelay = RESUME_SECONDS;
+    // 緩衝只在奔跑中繼續時需要（段落介紹、搭電梯時世界本來就不動，不要留到出發後才等）
+    this.resumeDelay = this.phase === "running" ? RESUME_SECONDS : 0;
     this.commit();
   }
   togglePause() {
@@ -165,6 +166,7 @@ export class GameSession {
     this.eventElapsed = 0;
     this.finishingLeft = 0;
     this.rideElapsed = -1;
+    this.resumeDelay = 0;
     this.emit({ type: "restart" });
     this.commit();
   }
@@ -193,14 +195,8 @@ export class GameSession {
       this.resumeDelay -= real;
       return;
     }
-    if (this.sim.event && raw > real) {
-      this.eventElapsed += raw - real;
-      if (this.eventElapsed >= EVENT.introSeconds + EVENT.limitSeconds) {
-        this.eventElapsed = 0;
-        this.sim.escapeTimeout();
-        this.flush();
-      }
-    }
+    const hadEvent = this.sim.event !== null;
+    if (hadEvent && raw > real) this.addEventTime(raw - real);
     // 一步一步消耗真實時間：事件期間世界放慢到 20%（減少動態效果時改成暫停不動、沒有慢動作，G6），
     // 事件在這一格中間出現或結束時，從那一步起換速度；限時以真實時間計，到點立刻算失敗（B11）。
     // 這樣不管一格多長，結果都一樣（和畫面更新率無關）
@@ -234,6 +230,9 @@ export class GameSession {
       if (this.sim.event && !active) this.eventElapsed = 0;
       this.flush();
     }
+    // 事件在這一格中間才出現：超過 0.25 秒的部分（世界沒補的）也算進脫身的時間，
+    // 一次更新 0.5 秒和分兩次 0.25 秒，準備時間剩的一樣
+    if (!hadEvent && this.sim.event && raw > real) this.addEventTime(raw - real);
     this.commit();
   }
 
@@ -242,6 +241,19 @@ export class GameSession {
    *  不同畫面更新率在剛好 1 秒那一格的判定都一樣（輸入判定和畫面共用這個） */
   private introDone() {
     return this.eventElapsed >= EVENT.introSeconds - 1e-9;
+  }
+  /** 脫身時間到了沒（每格倒數、滑錯扣時共用同一個判定與容差） */
+  private expired() {
+    return this.eventElapsed >= EVENT.introSeconds + EVENT.limitSeconds - 1e-9;
+  }
+  /** 脫身的時間多走 seconds 秒，到期立刻算失敗 */
+  private addEventTime(seconds: number) {
+    this.eventElapsed += seconds;
+    if (this.expired()) {
+      this.eventElapsed = 0;
+      this.sim.escapeTimeout();
+      this.flush();
+    }
   }
 
   private flush() {

@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { CHASE, ELEVATOR_RIDE, FX, LANE_WIDTH_M, TICKS_PER_SECOND } from "@/lib/games/office-escape/config";
-import { DOOR_STEP_SECONDS, ELEVATOR_DEPTH, JUMPABLE, LAYOUT, MOVING, SLIDEABLE, gazeLane, obstacleAt, openDoorLane, type LinePool, type Obstacle } from "@/lib/games/office-escape/route";
+import { DOOR_STEP_SECONDS, DUCK_UNDER_M, ELEVATOR_DEPTH, JUMPABLE, LAYOUT, MOVING, SLIDEABLE, gazeLane, obstacleAt, openDoorLane, type LinePool, type Obstacle } from "@/lib/games/office-escape/route";
 import type { GameSession } from "@/lib/games/office-escape/session";
 import type { SimEvent } from "@/lib/games/office-escape/sim";
 import { ACTIONS as ACTION_TABLE, apply, buildChar, part } from "./characters";
@@ -68,8 +68,8 @@ type Actor = {
 
 /** 穿過旋轉門時離中心多遠（門片之間的空隙中間） */
 const DOOR_PATH_X = 0.8;
-/** 撞到低空障礙後，離障礙前後多遠開始彎身鑽過去（公尺） */
-const DUCK_M = 0.65;
+/** 撞到低空障礙後，離障礙前後多遠開始彎身鑽過去（公尺；模擬裡同一段距離內按跳會排隊） */
+const DUCK_M = DUCK_UNDER_M;
 /** 清潔推車在推車人前方多遠（characters.ts 的 cartZ） */
 const CART_AHEAD = 0.82;
 /** 被撞到之後，人往旁邊讓開多少（線寬的一半多一點）：主角從旁邊過去，不重疊也不撞進兩側佈景（R10） */
@@ -865,9 +865,9 @@ export function createScene(options: SceneOptions): SceneHandle {
     else if (sim.jumpTick > 0) action = "jump";
     else if (sim.slideTick > 0) action = "slide";
     // 撞到低空障礙後再往前跑：經過障礙底下時自動彎身鑽過去（障礙留在原位，不穿過身體，R10）。
-    // 跌倒結束馬上跳也一樣：撞過的障礙已經不再判定，跳起來會穿過桌板，所以經過障礙底下時改成彎身
+    // 鑽過去之前按跳，模擬會先排隊、鑽出來才跳（sim.ducking），不會從障礙底下跳穿桌板
     let duck = -1;
-    if (action === "run" || action === "jump") {
+    if (action === "run") {
       for (const actor of actors.values()) {
         const o = actor.obstacle;
         if (!o || actor.hitAt === undefined || !SLIDEABLE.has(o.kind)) continue;

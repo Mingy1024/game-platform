@@ -567,7 +567,7 @@ export const en: Dictionary = {
         fast: { title: "Lightning exit!", body: "Out the door before 6:01:00 PM, ×2.0" },
         ontime: { title: "Clocked out", body: "Out the door after 18:01:00, ×1.5" },
         overtime: { title: "Overtime ending", body: "Your boss caught you and dragged you into a meeting, ×1.0" },
-        hidden: { title: "Hidden ending: a flawless exit", body: "No bumps, never held up, every escape on the first try. A street corner at sunset" },
+        hidden: { title: "Hidden ending: a flawless exit", body: "No bumps, never held up, every escape a success. A street corner at sunset" },
       },
       short: "{meters} m from the door",
       clock: "Out at {time}",
