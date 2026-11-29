@@ -485,6 +485,8 @@ export const pt: Dictionary = {
       dirLeft: "esquerda",
       dirRight: "direita",
       stepAria: "Seta {n}: {dir}",
+      ready: "Prepare-se…",
+      miss: "Errou! −0,5 s",
     },
     items: {
       coffee: { name: "Café", effect: "Mais rápido por 3 s" },

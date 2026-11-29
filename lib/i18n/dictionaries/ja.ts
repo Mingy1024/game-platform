@@ -484,6 +484,8 @@ export const ja: Dictionary = {
       dirLeft: "左",
       dirRight: "右",
       stepAria: "{n} 番目：{dir}",
+      ready: "準備…",
+      miss: "ちがう！−0.5 秒",
     },
     items: {
       coffee: { name: "コーヒー", effect: "3 秒間加速" },

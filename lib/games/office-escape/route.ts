@@ -15,7 +15,7 @@ import {
 export { taiwanDateKey } from "../precise-stop/route";
 
 /**
- * 障礙種類。2026-11-29 新增：低空障礙 board（兩位同事抬的長桌板，佔 2 條線）、banner（會議通知布條，佔 3 條線）、
+ * 障礙種類。2026-11-29 新增：低空障礙 board（兩位同事抬的長桌板，佔 3 條線）、banner（會議通知布條，佔 3 條線）、
  * rope（紅絲絨排隊欄杆，佔 2 條線），只能滑過去；會動的 crosser（端咖啡橫越走道的同事）、pusher（從旁推進來的清潔推車）、
  * walker（迎面走來滑手機的路人）。
  */
@@ -89,7 +89,8 @@ const POOLS: ObstacleKind[][] = [
 const SPECIALS: ObstacleKind[][] = [["board", "crosser"], ["banner", "copier"], ["pusher", "pusher"], ["rope", "walker"]];
 const SPECIAL_EVERY = [2, 3, 3, 2];
 /** 佔幾條線 */
-const SPAN: Partial<Record<ObstacleKind, number>> = { board: 2, rope: 2, banner: 3 };
+/** 佔幾條線。長桌板 2026-11-30 改成擋整條走道：兩位同事站在走道外側托著兩端，不會有人站在沒擋住的線上 */
+const SPAN: Partial<Record<ObstacleKind, number>> = { board: 3, rope: 2, banner: 3 };
 /** 會動的障礙：開始移動的距離（公尺）與到定位的距離 */
 export const MOVE_FROM_M = 16;
 export const MOVE_DONE_M = 2;

@@ -313,7 +313,9 @@ var ACTIONS = {
   } },
   walk: { label: '走動', still: 0.2, fn: function (t) { return walkCycle(t, 0.95, 1, { headY: 0.15 * Math.sin(t * 0.8) }); } },
   /* 2026-11-29 新增：兩人抬長桌板（雙手往前托在腰上方，約 1.05 公尺高） */
-  carry: { label: '抬桌板', still: 0.2, fn: function (t) { return walkCycle(t, 0.8, 0.7, { lArm: 0.55, rArm: 0.55, lEl: 1.05, rEl: 1.05, lOut: 0.18, rOut: 0.18, headX: 0.05 }); } },
+  /* 2026-11-30 改：從側面托住桌板的一端（左手 carryL／右手 carryR 往身體側邊伸出，手在約 1.05 公尺高），身體不和桌板重疊 */
+  carryL: { label: '抬桌板（左手）', still: 0.2, fn: function (t) { return walkCycle(t, 0.8, 0.45, { lArm: 0.15, lOut: 1.25, lEl: 0.15, side: 0.06, headX: 0.05 }); } },
+  carryR: { label: '抬桌板（右手）', still: 0.2, fn: function (t) { return walkCycle(t, 0.8, 0.45, { rArm: 0.15, rOut: 1.25, rEl: 0.15, side: -0.06, headX: 0.05 }); } },
   /* 主管 */
   patrol: { label: '巡視', still: 0.1, fn: function (t) {
     return walkCycle(t, 0.7, 0.75, { lArm: -0.55, rArm: -0.55, lEl: 1.5, rEl: 1.5, lOut: -0.05, rOut: -0.05, lean: -0.08,

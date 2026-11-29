@@ -5,11 +5,13 @@ import type { Dir, LinePool } from "@/lib/games/office-escape/route";
 import { fmt, formatDecimal } from "@/lib/i18n/format";
 
 /**
- * 滑動脫身（設計稿 G5、驗收 F6、R7）：放慢到 20%，2.5 秒內照順序滑完箭頭。
+ * 滑動脫身（設計稿 G5、驗收 F6、R7）：放慢到 20%，先有 1 秒準備（箭頭半透明、標示「準備」），再 2.5 秒內照順序滑完箭頭；
+ * 滑錯時目前那張箭頭抖一下（扣 0.5 秒，可以再滑）。
  * 台詞從說話的人頭上冒出來；anchor 是頭頂在畫面上的位置（0–1），看不到人時放在箭頭上方。
  * 滑動由遊戲畫面接收（這層不攔指標事件），電腦用方向鍵或 WASD。
  */
-const props = defineProps<{ anchor: { x: number; y: number } | null }>();
+/** missId：滑錯的次數（每次加一，目前那張箭頭抖一下） */
+const props = defineProps<{ anchor: { x: number; y: number } | null; missId: number }>();
 const game = useGame();
 const text = computed(() => game.value.text);
 const view = computed(() => {
@@ -22,6 +24,8 @@ const view = computed(() => {
     arrows: event.arrows,
     progress: event.progress,
     left: s.eventLeft ?? 0,
+    // 準備時間（1 秒）：先看台詞和箭頭，滑動不算數、倒數還沒開始
+    ready: (s.eventIntro ?? 0) > 0,
   };
 });
 const dirName = (dir: Dir) => {
@@ -85,7 +89,7 @@ const RING = 2 * Math.PI * 15;
 
     <div class="absolute flex flex-col items-center" :style="{ left: u(16), right: u(16), bottom: u(110), gap: u(14) }">
       <div class="flex w-full items-center justify-between text-stage-text" :style="{ fontWeight: 700, gap: u(8) }">
-        <span :style="{ fontSize: u(16) }">{{ text.event.prompt }}</span>
+        <span :style="{ fontSize: u(16) }" data-testid="event-instruction" :data-ready="view.ready || undefined">{{ view.ready ? text.event.ready : text.event.prompt }}</span>
         <span class="flex items-center" :style="{ gap: u(8), fontSize: u(15) }">
           <svg :width="u(34)" :height="u(34)" viewBox="0 0 36 36" aria-hidden="true">
             <circle cx="18" cy="18" r="15" fill="none" stroke="color-mix(in srgb, var(--stage-text) 30%, transparent)" stroke-width="5" />
@@ -104,11 +108,12 @@ const RING = 2 * Math.PI * 15;
           <span class="tabular-nums" data-testid="event-timer">{{ fmt(text.event.timer, { seconds: formatDecimal(view.left, game.locale) }) }}</span>
         </span>
       </div>
-      <ol class="flex" :style="{ gap: u(14) }">
+      <ol class="flex" :style="{ gap: u(14), opacity: view.ready ? 0.55 : 1, transition: 'opacity 0.2s' }">
         <li
           v-for="(dir, index) in view.arrows"
-          :key="index"
+          :key="index === view.progress ? `${index}-${props.missId}` : index"
           role="img"
+          :class="index === view.progress && props.missId > 0 ? 'oe-miss' : ''"
           :aria-label="fmt(text.event.stepAria, { n: index + 1, dir: dirName(dir) })"
           :data-testid="`event-arrow-${index}`"
           :data-dir="dir"

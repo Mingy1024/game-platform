@@ -484,6 +484,8 @@ export const ko: Dictionary = {
       dirLeft: "왼쪽",
       dirRight: "오른쪽",
       stepAria: "{n}번째: {dir}",
+      ready: "준비…",
+      miss: "틀렸다! −0.5초",
     },
     items: {
       coffee: { name: "커피", effect: "3초간 가속" },

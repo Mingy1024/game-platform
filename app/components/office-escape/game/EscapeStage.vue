@@ -59,6 +59,8 @@ const newLines = ref(0);
 const sharing = ref(false);
 const fullscreen = ref(false);
 const popups = ref<Popup[]>([]);
+/** 滑動脫身滑錯的次數（每次加一，箭頭抖一下） */
+const missId = ref(0);
 const reduced = useMediaQuery("(prefers-reduced-motion: reduce)");
 // 減少動態效果：突發事件不放慢（session 只改世界速度，限時照算）
 watch([session, reduced], ([current, value]) => (current.reduceMotion = value), { immediate: true });
@@ -222,6 +224,10 @@ watch(
           sound.play(soundFor(event)!);
           const e = props.text.event;
           popup(event.success ? fmt(e.best, { points: event.points }) : event.reason === "timeout" ? e.timeout : e.wrong, event.success ? "good" : "bad");
+        } else if (event.type === "escape-miss") {
+          sound.play("delay-tick.mp3");
+          missId.value += 1;
+          popup(props.text.event.miss, "bad");
         } else if (event.type === "caught") {
           popup(t.caught, "bad");
         } else if (event.type === "chase") {
@@ -350,7 +356,7 @@ onBeforeUnmount(() => {
   document.removeEventListener("fullscreenchange", onFullscreenChange);
 });
 
-// ---- 觸控：左右滑換線、往上滑跳、往下滑滑行；脫身時照方向滑。只追蹤第一根手指，多指不會連跳（E1、E6） ----
+// ---- 觸控：左右滑換線、往上滑跳、往下滑滑行；脫身時照方向滑。只追蹤第一根手指、一次手勢一個動作，多指不會連跳（E1、E6） ----
 /** done：脫身時這一次手勢已經判過一個方向，放開手指前不再送出（不會一次滑動送出兩個方向，或脫身完接著換線） */
 let tracked: { id: number; x: number; y: number; done?: boolean; duringEvent?: boolean } | null = null;
 function onPointerDown(event: PointerEvent) {
@@ -386,8 +392,8 @@ function onPointerMove(event: PointerEvent) {
   } else if (Math.abs(dx) > Math.abs(dy)) current.moveLane(dx > 0 ? 1 : -1);
   else if (dy < 0) current.jump();
   else current.slide();
-  // 從這裡重新算起：同一次連續滑動可以再換一條線
-  tracked = { id: event.pointerId, x: event.clientX, y: event.clientY };
+  // 一次手勢（按下到放開）只做一個動作：滑長一點也只換一條線，要換兩條線就滑兩次（2026-11-30 試玩回饋）
+  tracked.done = true;
 }
 function onPointerEnd(event: PointerEvent) {
   if (tracked?.id === event.pointerId) tracked = null;
@@ -472,7 +478,7 @@ void formatDecimal;
           <div ref="canvas" class="ps-canvas absolute inset-0" data-testid="scene" />
 
           <EscapeHud v-if="(phase === 'running' || phase === 'briefing' || phase === 'finishing') && status === 'ready'" :popups="popups" :labels="base.stage" @pause="session.pause()" />
-          <EscapeEvent v-if="hasEvent && phase === 'running'" :anchor="speaker" />
+          <EscapeEvent v-if="hasEvent && phase === 'running'" :anchor="speaker" :miss-id="missId" />
           <EscapeBriefing v-if="phase === 'briefing' && status === 'ready' && !paused" @depart="session.depart()" />
           <EscapeFinal
             v-if="phase === 'final'"

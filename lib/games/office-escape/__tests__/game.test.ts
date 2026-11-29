@@ -215,7 +215,7 @@ describe("B9 B11 B12 專案經理視線與滑動脫身", () => {
     expect(sim.dnd).toBe(false);
     expect(sim.calledByBoss).toBe(false);
   });
-  it("B12 脫身成功 +300、主管距離 +10；滑錯一個立刻失敗：0 分、被拉住 1.5 秒、主管距離 −30；時鐘都不跳（C4）", () => {
+  it("B12 脫身成功 +300、主管距離 +10；超時失敗：0 分、被拉住 1.5 秒、主管距離 −30；時鐘都不跳（C4）", () => {
     const ok = intoGaze().sim;
     ok.step();
     ok.chase = 50;
@@ -230,7 +230,10 @@ describe("B9 B11 B12 專案經理視線與滑動脫身", () => {
     bad.step();
     const first = bad.event!.dialogue.arrows[0];
     const wrong = (["up", "down", "left", "right"] as Dir[]).find((d) => d !== first)!;
-    bad.swipe(wrong);
+    // 滑錯不會失敗（流程控制扣 0.5 秒），超時才失敗
+    expect(bad.swipe(wrong)).toBe("miss");
+    expect(bad.event).not.toBeNull();
+    bad.escapeTimeout();
     expect(bad.event).toBeNull();
     expect(bad.parts.event).toBe(0);
     expect(bad.stun).toMatchObject({ kind: "held", left: sec(1.5) });
@@ -246,7 +249,7 @@ describe("B9 B11 B12 專案經理視線與滑動脫身", () => {
     sim.slide();
     expect([sim.lane, sim.jumpTick, sim.slideTick]).toEqual([lane, 0, 0]);
   });
-  it("B11 脫身出現時世界放慢到 20%，2.5 秒內沒滑完算失敗", () => {
+  it("B11 脫身出現時世界放慢到 20%；1 秒準備＋2.5 秒內沒滑完算失敗", () => {
     const session = new GameSession(5);
     session.depart();
     session.sim.segment = 1;
@@ -262,11 +265,11 @@ describe("B9 B11 B12 專案經理視線與滑動脫身", () => {
     // 放慢到 20%：真實 1 秒只前進約 0.2 秒的距離
     expect(session.sim.z - z0).toBeCloseTo(0.2 * session.sim.speed, 0);
     expect(session.getSnapshot().event).not.toBeNull();
-    for (let i = 0; i < 6; i++) session.update(0.25);
+    for (let i = 0; i < 11; i++) session.update(0.25);
     expect(session.getSnapshot().event).toBeNull();
     expect(session.sim.parts.event).toBe(0);
     expect(session.sim.stun?.kind).toBe("held");
-    expect(EVENT.limitSeconds).toBe(2.5);
+    expect([EVENT.introSeconds, EVENT.limitSeconds]).toEqual([1, 2.5]);
   });
 });
 
@@ -339,7 +342,11 @@ describe("C2 C3 擦身閃避", () => {
   });
   it("橫向距離小於 0.3 個線寬（碰撞邊緣外）才算擦身，剛好 0.3 不算；撞到會歸零連段", () => {
     // 用同一排只有它一個的同事，旁邊沒有別的障礙
-    const o = LAYOUT.obstacles.find((x) => x.kind === "chatter" && LAYOUT.obstacles.filter((y) => y.z === x.z).length === 1)!;
+    // 同一排只有它一個、單一條線、不會動、不能跳過的障礙（旁邊沒有別的障礙）
+    const o = LAYOUT.obstacles.find(
+      (x) => x.lanes.length === 1 && !MOVING.has(x.kind) && !JUMPABLE.has(x.kind) && LAYOUT.obstacles.filter((y) => y.z === x.z).length === 1,
+    )!;
+    const hitKind = o.kind === "chatter" ? "held" : "trip";
     // 往走道內側偏移（最左線往右、其他往左），不會碰到別的障礙
     const side = o.lane === -1 ? -1 : 1;
     const at = (dx: number) => {
@@ -351,7 +358,7 @@ describe("C2 C3 擦身閃避", () => {
       return sim;
     };
     // 碰撞邊緣是 0.6（玩家半寬 0.2＋障礙半寬 0.4）
-    expect(at(0.59).stun?.kind).toBe("held");
+    expect(at(0.59).stun?.kind).toBe(hitKind);
     expect(at(0.59).grazeStreak).toBe(0);
     expect(at(0.6).grazes).toBe(1);
     expect(at(0.89).grazes).toBe(1);
@@ -515,7 +522,7 @@ describe("B16 D7 第 4 段與讀卡機", () => {
     session.depart();
     session.sim.z = 46 - 0.5;
     session.update(0.1);
-    for (let i = 0; i < 10; i++) session.update(0.25);
+    for (let i = 0; i < 15; i++) session.update(0.25);
     expect(session.getSnapshot().event).toBeNull();
     expect(session.sim.stun?.kind).toBe("held");
   });
@@ -594,7 +601,7 @@ describe("R 2026-11-29 改版：主管追趕、滑行、會動的障礙", () => 
       const o = LAYOUT.obstacles.find((x) => x.kind === kind)!;
       expect(o, kind).toBeDefined();
       expect(SLIDEABLE.has(kind)).toBe(true);
-      expect(o.lanes.length).toBe(kind === "banner" ? 3 : 2);
+      expect(o.lanes.length).toBe(kind === "rope" ? 2 : 3);
       const slide = new Sim(rollRun(1));
       placeBefore(slide, o.z, o.lanes[0]);
       slide.slideTick = sec(0.3);
@@ -694,8 +701,8 @@ describe("2026-11-29 Codex 審查第 1 輪的修正", () => {
     };
     const results = [20, 30, 60, 144].map(run);
     for (const r of results) expect(r).toEqual(results[0]);
-    // 2.5 秒 × 20% 速度 ≈ 0.5 秒的模擬時間（±1 步）
-    expect(Math.abs(results[0].ticks - sec(0.5))).toBeLessThanOrEqual(1);
+    // （1 秒準備＋2.5 秒）× 20% 速度 ≈ 0.7 秒的模擬時間（±1 步）
+    expect(Math.abs(results[0].ticks - sec(0.7))).toBeLessThanOrEqual(1);
     expect(results[0].stun).toBe("held");
   });
 });
@@ -749,7 +756,38 @@ describe("2026-11-29 Codex 審查第 3 輪的修正", () => {
     session.sim.z = 46 - 0.3;
     for (let i = 0; i < 400 && !session.sim.event; i++) session.update(1 / 60);
     expect(session.sim.event).not.toBeNull();
-    for (let i = 0; i < 5; i++) session.update(0.5);
+    for (let i = 0; i < 7; i++) session.update(0.5);
     expect(session.sim.event).toBeNull();
+  });
+});
+
+describe("2026-11-30 試玩回饋：脫身的準備時間與滑錯", () => {
+  const toEvent = () => {
+    const session = new GameSession(5);
+    session.depart();
+    session.sim.z = 46 - 0.3;
+    for (let i = 0; i < 400 && !session.sim.event; i++) session.update(1 / 60);
+    return session;
+  };
+  it("準備的 1 秒內滑動不算數，倒數也還沒開始", () => {
+    const session = toEvent();
+    const first = session.sim.event!.dialogue.arrows[0];
+    session.swipe(first);
+    expect(session.sim.event!.progress).toBe(0);
+    expect(session.getSnapshot().eventIntro).toBeGreaterThan(0);
+    expect(session.getSnapshot().eventLeft).toBe(2.5);
+  });
+  it("準備時間過後滑錯：不會失敗、扣 0.5 秒，可以再滑；滑對照樣脫身", () => {
+    const session = toEvent();
+    for (let i = 0; i < 70; i++) session.update(1 / 60);
+    const arrows = [...session.sim.event!.dialogue.arrows];
+    const wrong = (["up", "down", "left", "right"] as Dir[]).find((d) => d !== arrows[0])!;
+    const before = session.getSnapshot().eventLeft!;
+    session.swipe(wrong);
+    expect(session.sim.event).not.toBeNull();
+    expect(before - session.getSnapshot().eventLeft!).toBeCloseTo(0.5, 5);
+    for (const dir of arrows) session.swipe(dir);
+    expect(session.sim.event).toBeNull();
+    expect(session.sim.parts.event).toBe(300);
   });
 });

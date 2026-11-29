@@ -484,6 +484,8 @@ export const zhCN: Dictionary = {
       dirLeft: "左",
       dirRight: "右",
       stepAria: "第 {n} 个：往{dir}",
+      ready: "准备⋯",
+      miss: "滑错了！−0.5 秒",
     },
     items: {
       coffee: { name: "咖啡", effect: "加速 3 秒" },

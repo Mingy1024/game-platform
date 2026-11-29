@@ -23,6 +23,7 @@ export type SimEvent =
   | { type: "blocked"; by: "dnd" | "headphones" }
   | { type: "event"; event: PendingEvent }
   | { type: "escape-step"; index: number }
+  | { type: "escape-miss"; index: number }
   | { type: "escape"; success: boolean; points: number; reason?: "wrong" | "timeout" }
   | { type: "chase"; distance: number; delta: number }
   | { type: "segment"; index: number; time: number; timeScore: number }
@@ -178,17 +179,18 @@ export class Sim {
     this.out.push({ type: "slide" });
   }
 
-  /** 滑動脫身：照順序滑對方向（B11、R7）。滑錯一個立刻失敗 */
-  swipe(dir: Dir) {
+  /** 滑動脫身：照順序滑對方向（B11、R7）。滑錯不會失敗，送出 escape-miss（流程控制扣 0.5 秒），可以再滑 */
+  swipe(dir: Dir): "miss" | "ok" | null {
     const pending = this.event;
-    if (!pending || this.over) return;
+    if (!pending || this.over) return null;
     if (pending.dialogue.arrows[pending.progress] !== dir) {
-      this.endEscape(false, "wrong");
-      return;
+      this.out.push({ type: "escape-miss", index: pending.progress });
+      return "miss";
     }
     pending.progress += 1;
     this.out.push({ type: "escape-step", index: pending.progress - 1 });
     if (pending.progress >= pending.dialogue.arrows.length) this.endEscape(true);
+    return "ok";
   }
 
   /** 脫身超時（由流程控制以真實時間計） */

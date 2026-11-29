@@ -447,13 +447,15 @@ export function buildEnvironment(scene: THREE.Scene, layout: Layout): Environmen
         }
         plant(kit, -WALL_X + 0.4, z + 0.8, 0.9, z * 13, 2.6);
       }
-      // 兩側辦公桌與盆栽
+      // 兩側辦公桌與盆栽；抬桌板的同事站在走道外側，那一排附近的桌椅盆栽讓開（不穿模，R10）
+      const boards = layout.obstacles.filter((o) => o.kind === "board").map((o) => o.z);
+      const clear = (z: number) => boards.every((bz) => Math.abs(z - bz) > 2.4);
       let n = 0;
       for (let z = z0 + 2; z < z1 - 1; z += 3.4) {
-        desk(kit, 1, z, 1000 + n);
-        desk(kit, -1, z + 1.7, 2000 + n);
-        if (n % 2 === 0) plant(kit, 2.55, z + 1.6, 1.1, 3000 + n);
-        if (n % 2 === 1) plant(kit, -2.55, z + 0.1, 1.1, 4000 + n);
+        if (clear(z)) desk(kit, 1, z, 1000 + n);
+        if (clear(z + 1.7)) desk(kit, -1, z + 1.7, 2000 + n);
+        if (n % 2 === 0 && clear(z + 1.6)) plant(kit, 2.55, z + 1.6, 1.1, 3000 + n);
+        if (n % 2 === 1 && clear(z + 0.1)) plant(kit, -2.55, z + 0.1, 1.1, 4000 + n);
         n++;
       }
     } else if (index === 1) {

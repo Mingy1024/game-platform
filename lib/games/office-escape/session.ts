@@ -35,8 +35,10 @@ export type Snapshot = {
   dnd: boolean;
   streak: number;
   score: number;
-  /** 滑動脫身：還剩幾秒（真實時間）；沒有事件時是 null */
+  /** 滑動脫身：還剩幾秒（真實時間，準備時間不算）；沒有事件時是 null */
   eventLeft: number | null;
+  /** 滑動脫身的準備時間還剩幾秒（0 表示倒數已經開始）；沒有事件時是 null */
+  eventIntro: number | null;
   event: { pool: string; line: number; arrows: Dir[]; progress: number } | null;
   result: SimResult | null;
 };
@@ -115,11 +117,16 @@ export class GameSession {
     this.sim.slide();
     this.flush();
   }
-  /** 滑動脫身：滑一個方向（R7） */
+  /** 滑動脫身：滑一個方向（R7）。準備時間內不算數；滑錯扣 0.5 秒 */
   swipe(dir: Dir) {
     if (this.phase !== "running" || this.paused || !this.sim.event) return;
-    this.sim.swipe(dir);
+    if (this.eventElapsed < EVENT.introSeconds) return;
+    if (this.sim.swipe(dir) === "miss") this.eventElapsed += EVENT.missPenaltySeconds;
     if (!this.sim.event) this.eventElapsed = 0;
+    else if (this.eventElapsed >= EVENT.introSeconds + EVENT.limitSeconds) {
+      this.eventElapsed = 0;
+      this.sim.escapeTimeout();
+    }
     this.flush();
   }
 
@@ -171,7 +178,7 @@ export class GameSession {
     }
     if (this.sim.event && raw > real) {
       this.eventElapsed += raw - real;
-      if (this.eventElapsed >= EVENT.limitSeconds) {
+      if (this.eventElapsed >= EVENT.introSeconds + EVENT.limitSeconds) {
         this.eventElapsed = 0;
         this.sim.escapeTimeout();
         this.flush();
@@ -186,7 +193,7 @@ export class GameSession {
       const factor = active ? (this.reduceMotion ? 0 : EVENT.slowFactor) : 1;
       const need = factor === 0 ? Infinity : (STEP - this.accumulator) / factor;
       if (active) {
-        const remain = EVENT.limitSeconds - this.eventElapsed;
+        const remain = EVENT.introSeconds + EVENT.limitSeconds - this.eventElapsed;
         if (remain <= Math.min(need, left) + 1e-9) {
           this.accumulator += Math.max(0, remain) * factor;
           left -= Math.max(0, remain);
@@ -262,7 +269,8 @@ export class GameSession {
       dnd: sim.dnd,
       streak: sim.grazeStreak,
       score: sim.parts.time + sim.parts.graze + sim.parts.event + sim.parts.item,
-      eventLeft: event ? Math.max(0, EVENT.limitSeconds - this.eventElapsed) : null,
+      eventLeft: event ? Math.max(0, Math.min(EVENT.limitSeconds, EVENT.introSeconds + EVENT.limitSeconds - this.eventElapsed)) : null,
+      eventIntro: event ? Math.max(0, EVENT.introSeconds - this.eventElapsed) : null,
       event: event ? { pool: event.pool, line: event.dialogue.line, arrows: event.dialogue.arrows, progress: event.progress } : null,
       result: sim.result,
     };

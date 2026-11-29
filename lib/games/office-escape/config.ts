@@ -53,8 +53,11 @@ export const DELAY = {
 /** 撞到時停在障礙前面多遠（公尺）：主角不會和障礙重疊（R10） */
 export const STOP_BEFORE_M = 0.7;
 
-/** 滑動脫身（突發事件）：放慢到 20%，限時 2.5 秒；箭頭數第 1、2、3 段依序 2、3、4 個（B11、R7） */
-export const EVENT = { slowFactor: 0.2, limitSeconds: 2.5, arrows: [2, 3, 4] } as const;
+/**
+ * 滑動脫身（突發事件）：放慢到 20%；先有 1 秒準備（看台詞和箭頭，滑動不算數、倒數還沒開始），
+ * 再限時 2.5 秒；滑錯不會直接失敗，扣 0.5 秒後可以再滑（2026-11-30 依試玩回饋改）。箭頭數第 1、2、3 段依序 2、3、4 個（B11、R7）
+ */
+export const EVENT = { slowFactor: 0.2, introSeconds: 1, limitSeconds: 2.5, missPenaltySeconds: 0.5, arrows: [2, 3, 4] } as const;
 
 /** 主管從後面追（R2）：距離 0–100，歸零＝被追上＝加班結局 */
 export const CHASE = {

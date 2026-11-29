@@ -176,7 +176,7 @@ test.describe("操作與流程", () => {
     expect(problems).toEqual([]);
   });
 
-  test("E3 B11 E4 滑動脫身：箭頭、2.5 秒超時算失敗；暫停；切分頁自動暫停", async ({ page }) => {
+  test("E3 B11 E4 滑動脫身：先 1 秒準備、再 2.5 秒超時算失敗；暫停；切分頁自動暫停", async ({ page }) => {
     await enter(page);
     // 直接把玩家放到第 1 段的突發事件前面一點（座標見 lib/games/office-escape/route.ts 的 LAYOUT.events）
     await page.evaluate(() => {
@@ -192,8 +192,10 @@ test.describe("操作與流程", () => {
     await expect(page.getByTestId("event-arrow-1")).toBeVisible();
     await expect(page.getByTestId("event-arrow-2")).toHaveCount(0);
     await expect(page.getByTestId("event-arrow-0")).toHaveAttribute("data-state", "current");
-    // 超時沒滑完：2.5 秒後算失敗（被拉住、事件關掉）
-    await page.waitForTimeout(2900);
+    // 一開始是準備時間
+    await expect(page.getByTestId("event-instruction")).toHaveAttribute("data-ready", "true");
+    // 超時沒滑完：1 秒準備＋2.5 秒後算失敗（被拉住、事件關掉）
+    await page.waitForTimeout(3900);
     await expect(page.getByTestId("event-dialog")).toHaveCount(0);
     expect((await snap(page)).result).toBeNull();
     // 暫停：P 暫停、再按 P 繼續；切到背景自動暫停
@@ -231,6 +233,17 @@ test.describe("操作與流程", () => {
     expect(await page.evaluate(() => window.__officeEscape.session.sim.lane)).toBe(0);
     await gesture(60, 0);
     expect(await page.evaluate(() => window.__officeEscape.session.sim.lane)).toBe(1);
+    // 一次手勢只換一條線：往左一路滑 150 px（中途經過好幾個 30 px）也只換一條
+    await page.waitForTimeout(250);
+    await page.evaluate(() => {
+      const frame = document.querySelector("[data-testid=game-frame]")!;
+      const make = (type: string, x: number) => new PointerEvent(type, { pointerId: 9, pointerType: "touch", clientX: x, clientY: 300, bubbles: true, isPrimary: true });
+      frame.dispatchEvent(make("pointerdown", 250));
+      for (let x = 240; x >= 100; x -= 10) frame.dispatchEvent(make("pointermove", x));
+      frame.dispatchEvent(make("pointerup", 100));
+    });
+    await page.waitForTimeout(250);
+    expect(await page.evaluate(() => window.__officeEscape.session.sim.lane)).toBe(0);
     await page.waitForTimeout(250);
     await gesture(0, -60);
     await expect.poll(async () => (await snap(page)).jump).toBeGreaterThan(0);
@@ -672,6 +685,15 @@ test.describe("補充：操作、特效與錯誤處理", () => {
     await expect(page.getByTestId("event-dialog")).toBeVisible({ timeout: 30_000 });
     const before = await snap(page);
     const keys: Record<string, string> = { up: "ArrowUp", down: "ArrowDown", left: "ArrowLeft", right: "ArrowRight" };
+    // 準備時間內按的不算
+    await page.keyboard.press(keys[before.event!.arrows[0]]);
+    await expect(page.getByTestId("event-arrow-0")).toHaveAttribute("data-state", "current");
+    await expect(page.getByTestId("event-instruction")).not.toHaveAttribute("data-ready", "true", { timeout: 3_000 });
+    // 滑錯：箭頭抖一下、不會失敗
+    const wrong = Object.keys(keys).find((dir) => dir !== before.event!.arrows[0])!;
+    await page.keyboard.press(keys[wrong]);
+    await expect(page.getByTestId("event-dialog")).toBeVisible();
+    await expect(page.getByTestId("event-arrow-0")).toHaveClass(/oe-miss/);
     await page.keyboard.press(keys[before.event!.arrows[0]]);
     await expect(page.getByTestId("event-arrow-0")).toHaveAttribute("data-state", "done");
     await page.keyboard.press(keys[before.event!.arrows[1]]);
@@ -977,6 +999,7 @@ test.describe("補測：時鐘快轉、對話框位置、遊玩次數、名次�
     });
     await expect.poll(async () => (await snap(page)).event !== null, { timeout: 30_000, intervals: [50] }).toBe(true);
     const event = (await snap(page)).event!;
+    await expect(page.getByTestId("event-instruction")).not.toHaveAttribute("data-ready", "true", { timeout: 3_000 });
     const vec: Record<string, [number, number]> = { up: [0, -60], down: [0, 60], left: [-60, 0], right: [60, 0] };
     for (const dir of event.arrows) await gesture(...vec[dir]);
     await expect(page.getByTestId("event-dialog")).toHaveCount(0);

@@ -222,26 +222,32 @@ export function createScene(options: SceneOptions): SceneHandle {
         root.add(drawer, handle);
       }
     } else if (o.kind === "board") {
-      // 兩位同事抬的長桌板：桌板底部 1.0 公尺高（要滑過去），兩人站在擋住的線的外緣
+      // 兩位同事抬的長桌板（擋整條走道，要滑過去）：兩人站在走道外側（±2.5 公尺），
+      // 用靠桌子那一側的手從側面托住桌板兩端；桌板兩端停在手的位置，身體和桌板不重疊（R10）
       root.position.x = 0;
-      const span = Math.abs(ends[0] - ends[1]);
-      const mid = (ends[0] + ends[1]) / 2;
+      const STAND = 2.5;
+      const REACH = 0.9;
+      const half = STAND - REACH;
       const lift = new THREE.Group();
-      const top = box(span + 0.3, 0.07, 0.8, 0xe2a865);
-      top.position.set(mid, 1.08, 0);
-      const edge = box(span + 0.3, 0.05, 0.05, 0xb9773f);
-      edge.position.set(mid, 1.03, -0.38);
+      const top = box(half * 2, 0.07, 0.8, 0xe2a865);
+      top.position.set(0, 1.08, 0);
+      const edge = box(half * 2, 0.05, 0.05, 0xb9773f);
+      edge.position.set(0, 1.03, -0.38);
       lift.add(top, edge);
+      for (const sx of [-1, 1]) {
+        const leg = box(0.06, 0.32, 0.06, 0x8a6a48);
+        leg.position.set(sx * (half - 0.12), 0.88, 0.3);
+        lift.add(leg);
+      }
       root.add(lift);
       base.lift = lift;
-      for (const [k, ex] of ends.entries()) {
+      for (const [k, ex] of [STAND, -STAND].entries()) {
         const carrier = make(k === 0 ? "coworkerA" : "coworkerB");
         carrier.baseX = ex;
         carrier.baseYaw = Math.PI;
-        carrier.root.position.set(ex, 0, 0);
-        carrier.shadow.position.set(ex, 0.005, 0);
         root.add(carrier.root, carrier.shadow);
-        const holder = { id: `${id}c${k}`, root: carrier.root, char: carrier, action: "carry", t: k * 0.4 };
+        // 面向主角時，畫面左邊（+x）那位用左手往內托、右邊那位用右手
+        const holder = { id: `${id}c${k}`, root: carrier.root, char: carrier, action: k === 0 ? "carryL" : "carryR", t: k * 0.4 };
         carriers.set(holder.id, holder);
       }
     } else if (o.kind === "banner") {
@@ -900,7 +906,7 @@ export function createScene(options: SceneOptions): SceneHandle {
     }
     for (const carrier of carriers.values()) {
       carrier.t += snap.paused ? 0 : dt;
-      apply(carrier.char!, poseOf("carry", carrier.t));
+      apply(carrier.char!, poseOf(carrier.action ?? "carryL", carrier.t));
     }
 
     // 主管從後面追（R2、F4）：距離低於 35 時出現在主角身後的畫面下緣，越近越靠近主角；追上時從背後抓住主角

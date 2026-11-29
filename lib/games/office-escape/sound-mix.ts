@@ -112,6 +112,8 @@ export function soundFor(event: SimEvent): OneShot | null {
       return "lane.mp3";
     case "escape-step":
       return "ui-click.mp3";
+    case "escape-miss":
+      return "delay-tick.mp3";
     case "escape":
       return event.success ? "answer-right.mp3" : "answer-wrong.mp3";
     case "chase":

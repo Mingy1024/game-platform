@@ -484,6 +484,8 @@ export const vi: Dictionary = {
       dirLeft: "trái",
       dirRight: "phải",
       stepAria: "Mũi tên {n}: {dir}",
+      ready: "Chuẩn bị…",
+      miss: "Sai hướng! −0,5 giây",
     },
     items: {
       coffee: { name: "Cà phê", effect: "Tăng tốc 3 giây" },

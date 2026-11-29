@@ -487,6 +487,8 @@ export const zhTW = {
       dirLeft: "左",
       dirRight: "右",
       stepAria: "第 {n} 個：往{dir}",
+      ready: "準備⋯",
+      miss: "滑錯了！−0.5 秒",
     },
     items: {
       coffee: { name: "咖啡", effect: "加速 3 秒" },

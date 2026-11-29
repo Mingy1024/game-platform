@@ -18,6 +18,8 @@ export function autopilotAction(sim: Sim): Action {
   const speed = sim.speed;
 
   const cost: Record<Lane, number> = { [-1]: 0, 0: 0, 1: 0 };
+  const gaze: Record<Lane, number> = { [-1]: 0, 0: 0, 1: 0 };
+  let crossRisk = 0;
   let nearestJump: { lane: Lane; dist: number } | null = null;
   let nearestSlide: { lanes: Lane[]; dist: number } | null = null;
   let rowZ = Infinity;
@@ -61,7 +63,16 @@ export function autopilotAction(sim: Sim): Action {
     const exit = (zone.z + zone.length - z) / speed;
     const seen = new Set<Lane>();
     for (let t = enter; t <= exit + 0.05; t += 0.05) seen.add(gazeLane(zone, sim.clockSeconds + t));
-    for (const lane of seen) cost[lane] += 20;
+    for (const lane of seen) gaze[lane] += 40;
+    // 換兩條線會在接下來約 0.35 秒內經過中線：那段時間中線在視線區裡又被看著，就不能這樣換
+    for (let t = 0; t <= 0.35; t += 0.05) {
+      const at = z + speed * t;
+      if (at >= zone.z && at <= zone.z + zone.length && gazeLane(zone, sim.clockSeconds + t) === 0) crossRisk = 40;
+    }
+  }
+  for (const lane of LANES) {
+    cost[lane] += gaze[lane];
+    if (Math.abs(lane - sim.lane) === 2) cost[lane] += crossRisk;
   }
   for (const lane of LANES) cost[lane] += 0.1 * Math.abs(lane - sim.lane);
 
