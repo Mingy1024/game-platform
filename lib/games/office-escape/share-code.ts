@@ -118,7 +118,8 @@ export function toSharedRun(input: {
     ending: input.ending,
     hidden: input.hidden,
     newRecord: input.newRecord,
-    clockTenths: Math.round((input.clockTicks / TICKS_PER_SECOND) * 10),
+    // 進位：剛過 60.0 秒（準時下班）的成績不會被捨成 600（那是秒速下班的上限）
+    clockTenths: Math.ceil((input.clockTicks / TICKS_PER_SECOND) * 10 - 1e-9),
     parts: input.parts,
   };
 }

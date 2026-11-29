@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { applyAction, autopilotAction, playAutopilot } from "../autopilot";
 import { CHASE, CLOCK, EVENT, MOVE, SEGMENTS, SEGMENT_COUNT, STEP, STOP_BEFORE_M, TICKS_PER_SECOND } from "../config";
-import { JUMPABLE, LAYOUT, MOVING, SLIDEABLE, obstacleAt, rollRun, segmentSpeed, openDoorLane, gazeLane, type Dir } from "../route";
+import { ELEVATOR_DEPTH, JUMPABLE, LAYOUT, MOVING, SLIDEABLE, obstacleAt, rollRun, segmentSpeed, openDoorLane, gazeLane, type Dir } from "../route";
 import { chasePoints, clockText, endingFor, escapePoints, grazeMultiplier, grazePoints, metersLeft, multiplierFor, timeScore, totalScore } from "../scoring";
 import { GameSession } from "../session";
 import { Sim } from "../sim";
@@ -339,11 +339,13 @@ describe("C2 C3 擦身閃避", () => {
   });
   it("橫向距離小於 0.3 個線寬（碰撞邊緣外）才算擦身，剛好 0.3 不算；撞到會歸零連段", () => {
     // 用同一排只有它一個的同事，旁邊沒有別的障礙
-    const o = LAYOUT.obstacles.find((x) => x.kind === "chatter" && LAYOUT.obstacles.filter((y) => y.z === x.z).length === 1 && x.lane !== -1)!;
+    const o = LAYOUT.obstacles.find((x) => x.kind === "chatter" && LAYOUT.obstacles.filter((y) => y.z === x.z).length === 1)!;
+    // 往走道內側偏移（最左線往右、其他往左），不會碰到別的障礙
+    const side = o.lane === -1 ? -1 : 1;
     const at = (dx: number) => {
       const sim = new Sim(rollRun(1));
       placeBefore(sim, o.z, o.lane);
-      sim.x = o.lane - dx;
+      sim.x = o.lane - side * dx;
       sim.grazeStreak = 2;
       sim.step();
       return sim;
@@ -627,5 +629,63 @@ describe("R 2026-11-29 改版：主管追趕、滑行、會動的障礙", () => 
       return sim.stun === null;
     };
     expect([at(0.2), at(0.35), at(0.5), at(0.65), at(0.8)]).toEqual([false, true, true, true, false]);
+  });
+});
+
+describe("2026-11-29 Codex 審查第 1 輪的修正", () => {
+  it("電梯車廂裡不能換線（不穿過隔牆）；從大廳那頭出來後恢復", () => {
+    const door = LAYOUT.doors[0];
+    const sim = new Sim(rollRun(1));
+    sim.segment = 2;
+    sim.z = door.z + 0.5;
+    sim.moveLane(1);
+    expect(sim.lane).toBe(0);
+    sim.segment = 3;
+    sim.z = door.z + ELEVATOR_DEPTH + 0.5;
+    sim.moveLane(1);
+    expect(sim.lane).toBe(1);
+  });
+  it("同一段第二次被專案經理看到：停 1 秒、算失誤；勿擾模式不會被這一下消耗", () => {
+    const sim = new Sim(rollRun(5));
+    sim.segment = 1;
+    sim.tick = sec(10);
+    const first = LAYOUT.gazes[0];
+    sim.z = first.z + 0.5;
+    const lane1 = gazeLane(first, sim.clockSeconds);
+    sim.lane = lane1;
+    sim.x = lane1;
+    sim.step();
+    for (const dir of [...sim.event!.dialogue.arrows]) sim.swipe(dir);
+    sim.dnd = true;
+    const second = LAYOUT.gazes[1];
+    sim.z = second.z + 0.5;
+    const lane2 = gazeLane(second, sim.clockSeconds);
+    sim.lane = lane2;
+    sim.x = lane2;
+    sim.step();
+    expect(sim.stun).toMatchObject({ kind: "gaze", left: sec(1) });
+    expect(sim.dnd).toBe(true);
+    expect(sim.mistakes).toBe(1);
+  });
+  it("滑動脫身的限時和畫面更新率無關：20／30／60／144 fps 都在同一步失敗、跑到同一個位置", () => {
+    const run = (fps: number) => {
+      const session = new GameSession(5);
+      let start = -1;
+      let end = -1;
+      session.onEvent((event) => {
+        if (event.type === "event") start = session.sim.tick;
+        if (event.type === "escape") end = session.sim.tick;
+      });
+      session.depart();
+      session.sim.z = 46 - 0.3;
+      const dt = 1 / fps;
+      for (let guard = 0; end < 0 && guard < 100_000; guard++) session.update(dt);
+      return { ticks: end - start, stun: session.sim.stun?.kind };
+    };
+    const results = [20, 30, 60, 144].map(run);
+    for (const r of results) expect(r).toEqual(results[0]);
+    // 2.5 秒 × 20% 速度 ≈ 0.5 秒的模擬時間（±1 步）
+    expect(Math.abs(results[0].ticks - sec(0.5))).toBeLessThanOrEqual(1);
+    expect(results[0].stun).toBe("held");
   });
 });

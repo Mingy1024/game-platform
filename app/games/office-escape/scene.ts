@@ -62,10 +62,14 @@ type Actor = {
   obstacle?: Obstacle;
   /** 低空障礙被撞到時往上收起來的部分（布條、桌板） */
   lift?: THREE.Object3D;
+  /** 這個物件自己建的貼圖（電梯樓層顯示），移除時一起釋放 */
+  textures?: THREE.Texture[];
 };
 
 /** 穿過旋轉門時離中心多遠（門片之間的空隙中間） */
 const DOOR_PATH_X = 0.8;
+/** 清潔推車在推車人前方多遠（characters.ts 的 cartZ） */
+const CART_AHEAD = 0.82;
 /** 被撞到之後，人往旁邊讓開多少（線寬的一半多一點）：主角從旁邊過去，不重疊也不撞進兩側佈景（R10） */
 const STEP_ASIDE = LANE_WIDTH_M * 0.55;
 
@@ -292,7 +296,8 @@ export function createScene(options: SceneOptions): SceneHandle {
       base.extra = char.shadow;
       base.char = char;
       base.action = o.kind === "chatter" ? "chat" : o.kind === "cart" || o.kind === "pusher" ? "push" : o.kind === "crosser" ? "walk" : "phone";
-      char.root.position.z = o.z;
+      // 推車在清潔人員前方 0.82 公尺：人往後站，讓推車本身對準判定的位置
+      char.root.position.z = o.kind === "cart" ? o.z + CART_AHEAD : o.z;
     }
     return base;
   }
@@ -406,7 +411,7 @@ export function createScene(options: SceneOptions): SceneHandle {
     };
     const resting = ["7", "12", "3"];
     let rideFrom = -1;
-    const actor: Actor = { id: `d${door.id}`, root, t: 0 };
+    const actor: Actor = { id: `d${door.id}`, root, t: 0, textures: cars.map((car) => car.tex) };
     actor.update = (_t) => {
       const sim = session.sim;
       const snap = session.getSnapshot();
@@ -588,6 +593,21 @@ export function createScene(options: SceneOptions): SceneHandle {
     return { id: `s${z}`, root: char.root, extra: char.shadow, char, action: "chat", t: z };
   };
 
+  /** 移除一個物件並釋放資源：本體、陰影或另外掛的模型（專案經理）、自己的貼圖 */
+  function removeActor(actor: Actor) {
+    scene.remove(actor.root);
+    dispose(actor.root);
+    if (actor.extra) {
+      scene.remove(actor.extra);
+      dispose(actor.extra);
+    }
+    if (actor.char && actor.char.shadow !== actor.extra) {
+      scene.remove(actor.char.shadow);
+      dispose(actor.char.shadow);
+    }
+    for (const texture of actor.textures ?? []) texture.dispose();
+  }
+
   /** 現在鏡頭附近該有哪些物件：進入範圍才建立 */
   function sync(z: number) {
     const near = (objectZ: number) => objectZ > z - 12 && objectZ < z + 70;
@@ -629,10 +649,7 @@ export function createScene(options: SceneOptions): SceneHandle {
     for (const [id, actor] of actors) {
       if (want.has(id)) continue;
       for (const key of carriers.keys()) if (key.startsWith(`${id}c`)) carriers.delete(key);
-      scene.remove(actor.root);
-      if (actor.extra) scene.remove(actor.extra);
-      dispose(actor.root);
-      if (actor.char) scene.remove(actor.char.shadow);
+      removeActor(actor);
       actors.delete(id);
     }
   }
@@ -708,9 +725,11 @@ export function createScene(options: SceneOptions): SceneHandle {
           char.baseYaw = Math.PI;
           actor.action = at.z > o.z + 0.05 ? "walk" : "phone";
         } else {
-          const toward = wx(o.lane) - wx(o.from ?? o.lane) > 0 ? Math.PI / 2 : -Math.PI / 2;
-          char.baseYaw = o.kind === "crosser" && !moving ? Math.PI : toward;
+          const dirX = wx(o.lane) - wx(o.from ?? o.lane) > 0 ? 1 : -1;
+          char.baseYaw = o.kind === "crosser" && !moving ? Math.PI : (dirX * Math.PI) / 2;
           actor.action = o.kind === "pusher" ? "push" : moving ? "walk" : "chat";
+          // 推進來的推車：推車本身（在人前方 0.82 公尺）對準判定的位置
+          if (o.kind === "pusher") char.baseX = wx(at.x) - dirX * CART_AHEAD;
         }
       }
       return;
@@ -775,7 +794,8 @@ export function createScene(options: SceneOptions): SceneHandle {
     if (finishing) {
       if (finishAt < 0) {
         finishAt = time;
-        finishFrom = { z: sim.z, x };
+        // 從上一格畫面上的位置接著跑（接近旋轉門時已經偏離中心），不會橫向瞬移
+        finishFrom = { z: sim.z, x: runnerAt.x };
       }
       outside = Math.min(1, (time - finishAt) / 1.5);
       const k = 1 - (1 - outside) ** 2;
@@ -939,7 +959,32 @@ export function createScene(options: SceneOptions): SceneHandle {
     options.onReady();
   });
 
+  /** 同一個種子重新開始（R、暫停選單）：清掉上一局的物件、撿過的道具、衝出大門與被追上的狀態、彩帶 */
+  function resetRun() {
+    for (const actor of actors.values()) removeActor(actor);
+    actors.clear();
+    carriers.clear();
+    hidden.clear();
+    finishAt = -1;
+    caughtAt = -1;
+    if (confetti) {
+      scene.remove(confetti);
+      confetti.geometry.dispose();
+      (confetti.material as THREE.Material).dispose();
+      confetti = null;
+      confettiVel = null;
+    }
+    particleCount = 0;
+    if (bossCatch) bossCatch.root.visible = bossCatch.shadow.visible = false;
+    runnerAction = "ready";
+    runnerT = 0;
+  }
+
   function onSimEvent(event: SimEvent) {
+    if ((event as { type: string }).type === "restart") {
+      resetRun();
+      return;
+    }
     if (event.type === "hit" || event.type === "pickup") {
       const id = event.type === "hit" ? `o${event.id}` : `i${event.id}`;
       if (event.type === "pickup") {

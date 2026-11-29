@@ -167,24 +167,37 @@ export class GameSession {
       this.resumeDelay -= real;
       return;
     }
-    const eventActive = this.sim.event !== null;
-    if (eventActive) {
-      this.eventElapsed += real;
-      if (this.eventElapsed >= EVENT.limitSeconds) {
-        // 超時算脫身失敗（B11）
-        this.sim.escapeTimeout();
-        this.eventElapsed = 0;
-        this.flush();
+    // 一步一步消耗真實時間：事件期間世界放慢到 20%（減少動態效果時不放慢，G6），
+    // 事件在這一格中間出現或結束時，從那一步起換速度；限時以真實時間計，到點立刻算失敗（B11）。
+    // 這樣不管一格多長，結果都一樣（和畫面更新率無關）
+    let left = real;
+    while (left > 1e-12 && this.phase === "running") {
+      const active = this.sim.event !== null;
+      const factor = active && !this.reduceMotion ? EVENT.slowFactor : 1;
+      const need = (STEP - this.accumulator) / factor;
+      if (active) {
+        const remain = EVENT.limitSeconds - this.eventElapsed;
+        if (remain <= Math.min(need, left) + 1e-9) {
+          this.accumulator += Math.max(0, remain) * factor;
+          left -= Math.max(0, remain);
+          this.eventElapsed = 0;
+          this.sim.escapeTimeout();
+          this.flush();
+          continue;
+        }
       }
-    }
-    // 事件期間世界放慢到 20%；減少動態效果時不放慢（G6），限時仍然照算
-    this.accumulator += real * (eventActive && !this.reduceMotion ? EVENT.slowFactor : 1);
-    while (this.accumulator >= STEP && this.phase === "running") {
-      this.accumulator -= STEP;
+      if (need > left) {
+        this.accumulator += left * factor;
+        if (active) this.eventElapsed += left;
+        break;
+      }
+      left -= need;
+      if (active) this.eventElapsed += need;
+      this.accumulator = 0;
       if (this.autopilot) applyAction(this.sim, autopilotAction(this.sim));
       this.sim.step();
+      if (this.sim.event && !active) this.eventElapsed = 0;
       this.flush();
-      if (this.sim.event && !eventActive) this.eventElapsed = 0;
     }
     this.commit();
   }

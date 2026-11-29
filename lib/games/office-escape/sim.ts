@@ -1,5 +1,5 @@
 import { CHASE, DELAY, HIT, LANES, MOVE, SCORE, SEGMENT_COUNT, SEGMENTS, STEP, STOP_BEFORE_M, TICKS_PER_SECOND, type Lane } from "./config";
-import { GAZE_LENGTH, HOLDS, JUMPABLE, LAYOUT, SLIDEABLE, gazeLane, openDoorLane, type Dialogue, type Dir, type LinePool, type Run } from "./route";
+import { ELEVATOR_DEPTH, GAZE_LENGTH, HOLDS, JUMPABLE, LAYOUT, SLIDEABLE, gazeLane, openDoorLane, type Dialogue, type Dir, type LinePool, type Run } from "./route";
 import { chasePoints, endingFor, escapePoints, grazePoints, metersLeft, timeScore, totalScore, type Ending, type ScoreParts } from "./scoring";
 
 /**
@@ -135,11 +135,16 @@ export class Sim {
   get over() {
     return this.finished || this.caught;
   }
+  /** 在電梯車廂裡（擠進門到從大廳那頭出來）：不能換線，不會穿過車廂之間的隔牆（R10） */
+  get inElevator() {
+    const door = LAYOUT.doors[0];
+    return door !== undefined && this.z > door.z - 0.2 && this.z < door.z + ELEVATOR_DEPTH + 0.3;
+  }
 
   // ---- 操作 ----
   /** 往左（-1）或右（1）換一條線；跳躍中、滑行中、被耽誤、脫身時不能換（B2、B3、R4） */
   moveLane(direction: -1 | 1) {
-    if (this.over || this.stun || this.event || this.jumpTick > 0 || this.slideTick > 0) return;
+    if (this.over || this.stun || this.event || this.jumpTick > 0 || this.slideTick > 0 || this.inElevator) return;
     const target = Math.max(-1, Math.min(1, this.lane + direction)) as Lane;
     if (target === this.lane) return;
     this.laneFrom = this.x;
@@ -370,6 +375,13 @@ export class Sim {
       if (Math.abs(this.x - lane) >= 0.5) continue;
       this.consumed.add(zone.id);
       this.out.push({ type: "gaze" });
+      // 這一段已經觸發過脫身：再被看到就是停 1 秒（勿擾模式只擋事件，不擋這一下；算失誤）
+      if (this.eventUsed[this.segment]) {
+        this.calledByBoss = true;
+        this.mistakes += 1;
+        this.startStun("gaze", DELAY.gazeStop);
+        return;
+      }
       if (this.dnd) {
         this.dnd = false;
         this.eventUsed[this.segment] = true;
@@ -377,8 +389,7 @@ export class Sim {
         return;
       }
       this.calledByBoss = true;
-      if (!this.eventUsed[this.segment]) this.triggerEvent("boss");
-      else this.startStun("gaze", DELAY.gazeStop);
+      this.triggerEvent("boss");
       return;
     }
   }

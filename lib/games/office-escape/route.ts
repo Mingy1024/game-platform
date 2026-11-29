@@ -171,8 +171,12 @@ function buildLayout(): Layout {
         // 同一排的第二個用一般障礙（不放低空障礙、會動的障礙）
         if (k > 0) kind = POOLS[i][(row + k) % POOLS[i].length];
         const obstacle: Obstacle = { id: nextId++, segment: i, z, lane, lanes: [lane], kind, variant: rng.chance(0.5) ? 1 : 0 };
-        if (kind === "crosser") obstacle.from = lane === 0 ? rng.pick([-1.9, 1.9]) : -lane * 0.9;
-        else if (kind === "pusher") obstacle.from = (lane === 0 ? rng.pick([-1, 1]) : lane) * 2.3;
+        if (kind === "pusher" && lane === 0) {
+          // 從旁邊推進來的推車只推到外側那條線：推車停在線上時，推車的人站在走道外，不擋到旁邊的線
+          obstacle.kind = "cart";
+        }
+        if (obstacle.kind === "crosser") obstacle.from = lane === 0 ? rng.pick([-1.9, 1.9]) : -lane * 0.9;
+        else if (obstacle.kind === "pusher") obstacle.from = lane * 2.3;
         layout.obstacles.push(obstacle);
       });
     });

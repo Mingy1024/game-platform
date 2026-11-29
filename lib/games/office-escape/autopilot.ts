@@ -31,8 +31,9 @@ export function autopilotAction(sim: Sim): Action {
     const harmless = HOLDS.has(o.kind) && sim.headphonesLeft / TICKS_PER_SECOND > (o.z - z) / speed + 0.2;
     if (harmless) continue;
     // 最近的那一排最要緊；更遠的排之後還來得及換線，權重放低
-    const weight = o.z <= rowZ + 0.01 ? 1 : 0.1;
     const dist = o.z - z;
+    // 還很遠（0.7 秒以上）的障礙之後再換線也來得及，先避開眼前的視線；最近的那一排快到了才最要緊
+    const weight = o.z > rowZ + 0.01 ? 0.1 : dist > speed * 0.7 ? 0.15 : 1;
     // 已經很近、還要換線過去才能跳或滑：來不及，當成擋路
     const late = (lane: Lane) => (lane !== sim.lane && dist < speed * 0.45 ? 60 : 0);
     if (JUMPABLE.has(o.kind)) {
@@ -55,11 +56,12 @@ export function autopilotAction(sim: Sim): Action {
   }
   for (const zone of LAYOUT.gazes) {
     if (zone.segment !== seg || z > zone.z + zone.length || z < zone.z - 8) continue;
-    // 視線每 1.5 秒換一條線；預測走進區域時它會看哪裡
-    const eta = Math.max(0, (zone.z - z) / speed);
-    for (const lane of LANES) {
-      if (lane === gazeLane(zone, sim.clockSeconds + eta) || lane === gazeLane(zone, sim.clockSeconds)) cost[lane] += 20;
-    }
+    // 視線每 1.5 秒換一條線：預測從現在到走出區域這段時間，視線會掃到哪些線（每 0.05 秒取一次）
+    const enter = Math.max(0, (zone.z - z) / speed);
+    const exit = (zone.z + zone.length - z) / speed;
+    const seen = new Set<Lane>();
+    for (let t = enter; t <= exit + 0.05; t += 0.05) seen.add(gazeLane(zone, sim.clockSeconds + t));
+    for (const lane of seen) cost[lane] += 20;
   }
   for (const lane of LANES) cost[lane] += 0.1 * Math.abs(lane - sim.lane);
 

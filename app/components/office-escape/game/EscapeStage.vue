@@ -351,7 +351,8 @@ onBeforeUnmount(() => {
 });
 
 // ---- 觸控：左右滑換線、往上滑跳、往下滑滑行；脫身時照方向滑。只追蹤第一根手指，多指不會連跳（E1、E6） ----
-let tracked: { id: number; x: number; y: number } | null = null;
+/** done：脫身時這一次手勢已經判過一個方向，放開手指前不再送出（不會一次滑動送出兩個方向，或脫身完接著換線） */
+let tracked: { id: number; x: number; y: number; done?: boolean } | null = null;
 function onPointerDown(event: PointerEvent) {
   if (event.button !== 0 && event.pointerType === "mouse") return;
   sound.unlock();
@@ -366,13 +367,16 @@ function onPointerDown(event: PointerEvent) {
   }
 }
 function onPointerMove(event: PointerEvent) {
-  if (!tracked || tracked.id !== event.pointerId) return;
+  if (!tracked || tracked.id !== event.pointerId || tracked.done) return;
   const dx = event.clientX - tracked.x;
   const dy = event.clientY - tracked.y;
   if (Math.max(Math.abs(dx), Math.abs(dy)) < SWIPE_PX) return;
   const current = session.value;
-  if (current.getSnapshot().event) current.swipe(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "right" : "left") : dy > 0 ? "down" : "up");
-  else if (Math.abs(dx) > Math.abs(dy)) current.moveLane(dx > 0 ? 1 : -1);
+  if (current.getSnapshot().event) {
+    current.swipe(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "right" : "left") : dy > 0 ? "down" : "up");
+    tracked.done = true;
+    return;
+  } else if (Math.abs(dx) > Math.abs(dy)) current.moveLane(dx > 0 ? 1 : -1);
   else if (dy < 0) current.jump();
   else current.slide();
   // 從這裡重新算起：同一次連續滑動可以再換一條線

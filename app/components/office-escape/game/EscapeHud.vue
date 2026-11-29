@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { u, useGame } from "~/games/office-escape/shared";
-import { CHASE, CLOCK, SEGMENT_COUNT } from "@/lib/games/office-escape/config";
+import { CHASE, CLOCK, SEGMENT_COUNT, TICKS_PER_SECOND } from "@/lib/games/office-escape/config";
 import { LAYOUT } from "@/lib/games/office-escape/route";
 import { clockText, secondsToFast } from "@/lib/games/office-escape/scoring";
 import { fmt, formatNumber } from "@/lib/i18n/format";
@@ -32,7 +32,8 @@ const view = computed(() => {
   return {
     segment: s.segment,
     clock: clockText(s.tick),
-    fast: left > 0,
+    // 剛好 60.0 秒仍算秒速下班（C6），倒數歸零的那一刻還顯示 ×2.0
+    fast: s.tick <= CLOCK.fastUntil * TICKS_PER_SECOND,
     ratio: Math.max(0, Math.min(1, left / CLOCK.fastUntil)),
     left: `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`,
     urgent: left > 0 && left <= 10,
