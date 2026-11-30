@@ -788,9 +788,9 @@ export const pt: Dictionary = {
   /** 帳號與登入（紀錄卡、登入提示條、App 內建瀏覽器提示） */
   monkSoupTower: {
     title: "Monge, Sopa e Pagode",
-    summary: "Desenhe o caminho de uma vez só e segure para o monge levar a sopa quente. Curva fechada derrama; devagar demais, esfria. Uma tigela, cinco andares, até o topo.",
+    summary: "Desenhe o caminho de um traço só, toque em Ir e o monge leva a sopa quente por ele. Curva fechada derrama; volta longa esfria. Uma tigela, cinco andares, até o topo.",
     lead: "Desenhe um traço e leve a sopa quente com cuidado até o topo do pagode de cinco andares.",
-    metaDescription: "Monge, Sopa e Pagode é um minijogo de desenhar e depois andar: desenhe o caminho de uma vez só, segure para o pequeno monge carregar a sopa quente pela linha e solte para parar. Curvas fechadas, rampas, degraus e poças fazem a sopa balançar e derramar, e sair da passarela é queda na certa. Quanto mais demora, mais a sopa esfria. Leve uma tigela pelos cinco andares e veja quanto sobrou e o quanto ainda está quente. Funciona no celular e no computador.",
+    metaDescription: "Monge, Sopa e Pagode é um minijogo de desenhar e depois andar: desenhe o caminho de um traço só, toque em Ir e o monge leva a sopa quente por ele em velocidade fixa. Curvas fechadas, rampas, poças e obstáculos em movimento derramam a sopa, e sair da passarela é queda. Cada andar tem um atalho e um caminho longo: o atalho é arriscado, o caminho longo é seguro mas a sopa esfria. Leve uma tigela pelos cinco andares e veja quanto sobrou e quão quente está. Funciona no celular e no computador.",
     tags: ["5 andares por partida", "Um traço só"],
     chip: "5 andares · cerca de 1 minuto",
     heroAlt: "Um pequeno monge com uma tigela de sopa quente diante de um pagode de madeira de cinco andares",
@@ -803,7 +803,7 @@ export const pt: Dictionary = {
     },
     board: {
       title: "Subir",
-      subtitle: "A sopa recém-servida começa a 80℃ e esfria 0,3℃ por segundo. Derrame menos, entregue mais rápido e faça mais pontos.",
+      subtitle: "A sopa sai a 80℃ e esfria 0,6℃ por segundo enquanto o monge anda. Derrame menos e faça um caminho curto para pontuar mais.",
       bestScore: "Melhor",
       bestTime: "{time} s",
       depart: "Começar",
@@ -834,15 +834,15 @@ export const pt: Dictionary = {
     howTo: {
       title: "Como jogar",
       steps: [
-        { title: "Desenhe um traço", body: "Pressione nos pés do monge e arraste até o círculo dourado da escada. Dá para redesenhar antes de sair" },
-        { title: "Segure para andar, solte para parar", body: "Segure a tela para andar pela linha. Se a sopa balançar demais, solte: parado, ela se acalma" },
-        { title: "Leve até o topo", body: "Curvas fechadas, rampas e poças derramam a sopa; sair da passarela é queda. Uma tigela para os cinco andares, sem reposição" },
+        { title: "Desenhe um traço", body: "Toque nos pés do monge e arraste até o círculo dourado da escada. Pegadas marcam cada segundo de caminhada. Dá para redesenhar antes de ir" },
+        { title: "Toque em Ir", body: "O monge anda pela linha em velocidade fixa e não para. Curvas, rampas, poças e obstáculos balançam a sopa. Toque em 2× para acelerar" },
+        { title: "Atalho ou caminho longo", body: "Cada andar tem um atalho arriscado e um caminho seguro em que a sopa esfria. Sair da passarela é queda. Só uma tigela" },
       ],
       keys: {
         draw: "Desenhar",
         drawValue: "Arraste dos pés do monge",
-        walk: "Andar",
-        walkValue: "Segurar a tela／Espaço",
+        walk: "Ir / Acelerar",
+        walkValue: "Espaço",
         redraw: "Redesenhar",
         pause: "Pausar",
       },
@@ -851,9 +851,9 @@ export const pt: Dictionary = {
       title: "Regras e pontuação",
       rows: [
         { label: "Pontos", value: "% de sopa × 10 × fator de temperatura, de 0 a 1000" },
-        { label: "Temperatura", value: "Começa a 80℃ e cai 0,3℃ por segundo; em pausa não cai" },
+        { label: "Temperatura", value: "Começa em 80℃. Não esfria enquanto você desenha; cai 0,6℃ por segundo andando (acelerar não muda isso) e mais 5℃ se o beiral respingar" },
         { label: "Fator de temperatura", value: "1,0 a 80℃, 0,85 a 65℃, 0,7 a 50℃; abaixo de 50℃ esfriou e fica só 0,5" },
-        { label: "Nota", value: "S a partir de 820, A a partir de 680, B a partir de 480, senão C" },
+        { label: "Nota", value: "S 740+, A 620+, B 450+, senão C" },
       ],
       bandsTitle: "Quão quente",
       note: "Cair ou derramar tudo não dá pontos, só registra até que andar você chegou. Em caso de empate, ganha quem tiver o menor tempo total.",
@@ -862,13 +862,18 @@ export const pt: Dictionary = {
       title: "Perguntas frequentes",
       items: [
         { question: "Qual a diferença entre os dois modos?", answer: "O pagode fixo tem sempre os mesmos cinco andares: todo mundo sobe o mesmo pagode e o ranking compara esse modo. O aleatório monta um pagode novo a cada vez; o resultado mostra o número do pagode e seus amigos podem tentar o mesmo pelo link." },
-        { question: "Por que a sopa derrama?", answer: "Curvas fechadas, arrancadas e paradas bruscas, rampas e degraus fazem a sopa balançar. Balançou demais, derrama, e a sopa no chão deixa o piso escorregadio." },
-        { question: "A linha avisa onde é perigoso?", answer: "Não. A linha nunca muda de cor, então você decide sozinho. Dá para redesenhar quantas vezes quiser antes de sair." },
+        { question: "Por que a sopa derrama?", answer: "Curvas fechadas, a partida, rampas e degraus, o balanço da passarela suspensa e os obstáculos fazem a sopa balançar. Balançou demais, derrama, e a sopa no chão deixa o piso escorregadio. A velocidade nunca muda, então só o caminho decide." },
+        { question: "A linha avisa onde é perigoso?", answer: "Não. A linha não muda de cor, você decide. As pegadas mostram cada segundo de caminhada, para calcular quando o monge estará em cada ponto. Dá para redesenhar quantas vezes quiser antes de ir." },
+        { question: "Quando os obstáculos se mexem?", answer: "O tronco do sino no 3º andar, o vento no 4º e o respingo do beiral no 5º seguem um ritmo fixo, e o relógio zera quando você toca em Ir. Enquanto você desenha, a tela repete os primeiros segundos depois de Ir e o relógio no canto superior direito mostra o tempo; compare com os segundos das pegadas." },
         { question: "As pontuações do ranking são verificadas?", answer: "O servidor só confere se a pontuação e o tempo estão numa faixa razoável. Ele não recalcula nem compara o caminho, como nos outros jogos do site." },
         { question: "Dá para pausar?", answer: "Sim. Use o botão de pausa no canto superior direito ou Esc. Trocar de aba pausa sozinho, e a sopa não esfria durante a pausa." },
+        { question: "Onde foram meus recordes antigos?", answer: "A versão 2, de 2026-11-30, mudou as regras e a pontuação, então os recordes e o ranking da versão 1 foram zerados." },
       ],
       changelog: "Histórico de atualizações",
-      changelogItems: [{ date: "2026-11-28", note: "v0.1.0 lançamento." }],
+      changelogItems: [
+        { date: "2026-11-30", note: "v0.2.0 o monge anda sozinho depois de Ir, com acelerar; andares novos com atalho e caminho longo; tronco do sino, vento e respingo do beiral; a sopa só esfria andando; novas notas; recordes antigos zerados." },
+        { date: "2026-11-28", note: "v0.1.0 lançamento." },
+      ],
     },
     bands: {
       hot: "Pelando",
@@ -882,6 +887,8 @@ export const pt: Dictionary = {
       soupAria: "Sopa {soup}%",
       tempAria: "Temperatura {temp}℃",
       spill: "−{amount}",
+      clockUnit: "s",
+      clockAria: "Relógio dos obstáculos: {time} s depois de Ir",
     },
     draw: {
       start: "Comece a desenhar nos pés do monge",
@@ -889,8 +896,10 @@ export const pt: Dictionary = {
       missStart: "Comece nos pés do monge",
       missGoal: "Não chegou até a escada",
       redraw: "Redesenhar",
-      hold: "Segure para andar",
-      holdHint: "Segure em qualquer lugar da tela para andar",
+      depart: "Ir",
+      fast: "2×",
+      fastAria: "Acelerar 2×",
+      blocked: "O caminho não pode atravessar paredes ou colunas",
     },
     pause: {
       status: "Andar {floor} · Sopa {soup}% · {temp}℃",
@@ -923,8 +932,8 @@ export const pt: Dictionary = {
       loading: "Preparando o pagode…",
       drawKey: "Desenhar",
       drawValue: "Arrastar com o botão esquerdo",
-      walkKey: "Andar",
-      walkValue: "Segurar Espaço ou o mouse",
+      walkKey: "Ir / Acelerar",
+      walkValue: "Espaço",
       redrawKey: "Redesenhar",
       pauseKey: "Pausar",
     },
@@ -943,6 +952,7 @@ export const pt: Dictionary = {
     shared: {
       banner: "Seu amigo levou a sopa até o topo e fez {score} pontos. Sua vez!",
       challenge: "Tentar o mesmo pagode",
+      legacy: "Este resultado é da versão antiga",
     },
   },
   account: {

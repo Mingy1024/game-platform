@@ -1,26 +1,28 @@
-import { autopilotHold } from "./autopilot";
-import { CAMERA, DRAW, ENDING, FLOORS, STEP, TEMP } from "./config";
-import type { Layout, Vec2 } from "./layouts";
-import { buildPath, type Path } from "./path";
-import { displayTemp, gradeOf, scoreOf, temperatureAt, tempBand, type Grade, type TempBand } from "./scoring";
-import { createFloorSim, drainWalkEvents, stepFloor, tilt, type FloorSim, type WalkEvent } from "./sim";
-import { idealLine } from "./solver";
+import { CAMERA, DRAW, ENDING, FLOORS, MECH, STEP, TEMP, WALK } from "./config";
+import { mechanismPeriod, solidAt, type Layout, type Vec2 } from "./layouts";
+import { buildPath, routeLine, type Path } from "./path";
+import { displayTemp, gradeOf, scoreOf, temperatureAfter, tempBand, type Grade, type TempBand } from "./scoring";
+import { createFloorSim, drainWalkEvents, secondsFor, stepFloor, tilt, type FloorSim, type WalkEvent } from "./sim";
 import { randomSeed, towerFor, type Mode, type Tower } from "./tower";
 
 /**
- * 一局的流程（F1）：
- *   intro（鏡頭升到這一層、層數牌）→ draw（畫線）→ ready（畫好待走，可以重畫）→ walk（按住走、放開停）
- *   → 走到樓梯口：下一層的 intro … 第 5 層走完 → summit（塔頂動畫）→ over（結算）
+ * 一局的流程（F1，第 2 版）：
+ *   intro（鏡頭升到這一層、層數牌）→ draw（畫線）→ ready（畫好待出發，可以重畫）→ walk（按出發後自動走）
+ *   → 走到樓梯口：下一層的 intro … 第 5 層走完迴旋樓梯 → summit（塔頂動畫）→ over（結算）
  *   摔下去 → falling（慢動作 0.6 秒）→ over；湯灑光 → spilled → over
  * 另外有 paused（記住暫停前的階段）。
  *
- * 時間（C1、C9）只在 draw、ready、walk 這三個階段累積，暫停、過層動畫、結局動畫都不算。
- * 模擬是 60 Hz 固定步進；session 負責把真實時間換成步數，以及開發用的自動駕駛與加速。
+ * 時間（C9）：畫線（draw、ready）用實際時間、走路用模擬時間（快轉不會縮短）、每次過層固定算 1.6 秒；暫停、結局動畫不算。
+ * 溫度（C1）：只在走路時降，用走路的模擬時間；被屋簷噴到另外降 5℃。
+ * 快轉（B18）：走路時每個畫面多跑一倍模擬步數，結果逐步相同；每層出發時重設成 1×。
+ * 機關時鐘（B19）：走路時是這一層出發後的模擬秒數；畫線時反覆播放出發後 0～L 秒。
  * 純邏輯，不碰 DOM 與真實時間。
  */
 export type Phase = "intro" | "draw" | "ready" | "walk" | "summit" | "falling" | "spilled" | "paused" | "over";
 export type Outcome = "summit" | "fall" | "empty";
-export type LineCheck = "ok" | "start" | "goal" | "short";
+/** 放開時的檢查：start 起點不在和尚腳下、goal 沒畫到樓梯口、blocked 穿過牆或柱子、short 太短 */
+export type LineCheck = "ok" | "start" | "goal" | "blocked" | "short";
+export type RouteName = "near" | "far";
 
 export type RunResult = {
   mode: Mode;
@@ -31,7 +33,7 @@ export type RunResult = {
   /** 剩下的湯（千分比，整數） */
   soup: number;
   timeMs: number;
-  /** 送到時的溫度（1 位小數） */
+  /** 送到時的溫度（1 位小數，無條件捨去） */
   temp: number;
   band: TempBand;
   /** 失敗時沒有分數（C8） */
@@ -42,6 +44,7 @@ export type RunResult = {
 export type SessionEvent =
   | WalkEvent
   | { type: "floor"; floor: number }
+  | { type: "depart" }
   | { type: "cold" }
   | { type: "summit" }
   | { type: "over"; result: RunResult };
@@ -59,14 +62,19 @@ export type Snapshot = {
   lat: number;
   lon: number;
   tilt: number;
-  holding: boolean;
   hasLine: boolean;
+  /** 快轉開著嗎 */
+  fast: boolean;
+  /** 機關時鐘（秒）與週期；這層沒有機關是 null（F14） */
+  mechClock: number | null;
+  mechPeriod: number | null;
   timeMs: number;
   result: RunResult | null;
 };
 
 const MAX_FRAME_SECONDS = 0.1;
 const AUTO_DRAW_SECONDS = 0.8;
+const CLIMB_TICKS = Math.round(CAMERA.climbSeconds * 60);
 
 export class MonkSession {
   tower: Tower;
@@ -76,27 +84,32 @@ export class MonkSession {
   index = 0;
   /** 剩下的湯（千分比，浮點數；結算時取整數） */
   soup = 1000;
-  /** 計時的步數（只算 draw、ready、walk） */
+  /** 計時的步數（C9） */
   ticks = 0;
+  /** 走路的模擬步數（溫度用，C1） */
+  walkTicks = 0;
+  /** 之前幾層被噴到降的溫度 */
+  chill = 0;
   path: Path | null = null;
   sim: FloorSim | null = null;
-  holding = false;
+  /** 快轉（B18） */
+  fast = false;
   result: RunResult | null = null;
-  /** 開發用：自動駕駛、時間倍率 */
+  /** 開發用：自動駕駛（照近路或遠路畫線、自動出發）、時間倍率 */
   autopilot = false;
+  autoRoute: RouteName = "near";
   timeScale = 1;
   /** 這一層的 intro 還剩幾秒 */
   introLeft: number;
   /** 結局動畫還剩幾秒 */
   endingLeft = 0;
+  /** 畫線階段的實際秒數（機關預演用） */
+  drawClock = 0;
   private acc = 0;
   private autoDraw = 0;
   private pending: SessionEvent[] = [];
   private wasCold = false;
-  /** 還沒套用的按放（一格畫面裡可能按了又放）：每一步套用一個，短按不會被吃掉（B16，Codex 審查第 2 輪） */
-  private inputs: boolean[] = [];
-  /** 模擬目前用的按放狀態 */
-  private applied = false;
+  private outcome: Outcome = "summit";
 
   constructor(
     readonly mode: Mode = "fixed",
@@ -121,14 +134,19 @@ export class MonkSession {
     return Math.round((this.ticks * 1000) / 60);
   }
 
+  /** 走路的模擬時間（毫秒） */
+  get walkMs(): number {
+    return (this.walkTicks * 1000) / 60;
+  }
+
+  /** 現在的溫度（C1、B22） */
   get temperature(): number {
-    return temperatureAt(this.timeMs);
+    return temperatureAfter(this.walkMs, this.chill + (this.sim?.chill ?? 0));
   }
 
   /** 遊戲中途切換「減少動態效果」：之後的過層與結局動畫照新的設定（G6） */
   setReduced(reduced: boolean) {
     this.reduced = reduced;
-    // 已經開始的過層與結局動畫也跟著縮短（Codex 審查第 3 輪）
     if (reduced) {
       this.introLeft = Math.min(this.introLeft, CAMERA.climbReducedSeconds);
       this.endingLeft = 0;
@@ -148,14 +166,15 @@ export class MonkSession {
     this.index = 0;
     this.soup = 1000;
     this.ticks = 0;
+    this.walkTicks = 0;
+    this.chill = 0;
     this.path = null;
     this.sim = null;
-    this.holding = false;
-    this.inputs = [];
-    this.applied = false;
+    this.fast = false;
     this.result = null;
     this.introLeft = this.introSeconds();
     this.endingLeft = 0;
+    this.drawClock = 0;
     this.acc = 0;
     this.autoDraw = 0;
     this.wasCold = false;
@@ -164,7 +183,7 @@ export class MonkSession {
 
   // ---- 畫線（B1–B4） ----
 
-  /** 按下的這一點能不能開始畫：要在和尚腳下 0.9 單位內，而且還沒開始走 */
+  /** 按下的這一點能不能開始畫：要在和尚腳下 0.9 單位內，而且還沒出發 */
   canStartAt(p: Vec2): boolean {
     if (this.phase !== "draw" && this.phase !== "ready") return false;
     const s = this.layout.start;
@@ -186,8 +205,8 @@ export class MonkSession {
   }
 
   /**
-   * 放開手指：檢查這條線。起點不在和尚腳下（start）、終點沒進樓梯口（goal）、太短（short）都清掉線。
-   * 通過的線從和尚的位置開始（起點換成和尚腳下），平滑後就可以走了。
+   * 放開手指：檢查這條線。起點不在和尚腳下（start）、終點沒進樓梯口（goal）、穿過牆或柱子（blocked）、太短（short）都清掉線。
+   * 通過的線從和尚的位置開始（起點換成和尚腳下），平滑後就可以出發了。
    */
   setLine(raw: Vec2[]): LineCheck {
     if (this.phase !== "draw" && this.phase !== "ready") return "short";
@@ -197,20 +216,24 @@ export class MonkSession {
     if (!first || !last || raw.length < 2) check = "short";
     else if (!this.canStartAt(first)) check = "start";
     else if (!this.reachesGoal(last)) check = "goal";
-    if (check !== "ok") {
+    let path: Path | null = null;
+    if (check === "ok") {
+      path = buildPath([{ ...this.layout.start }, ...raw.slice(0, DRAW.maxRawPoints)]);
+      if (crossesSolid(this.layout, path)) check = "blocked";
+    }
+    if (check !== "ok" || !path) {
       this.path = null;
       this.sim = null;
       this.phase = "draw";
       return check;
     }
-    const points = [{ ...this.layout.start }, ...raw.slice(0, DRAW.maxRawPoints)];
-    this.path = buildPath(points);
-    this.sim = createFloorSim(this.layout, this.path, this.soup);
+    this.path = path;
+    this.sim = createFloorSim(this.layout, path, this.soup);
     this.phase = "ready";
     return "ok";
   }
 
-  /** 重畫（R 鍵、重畫鈕）：只有還沒開始走的時候可以（B4） */
+  /** 重畫（R 鍵、重畫鈕）：只有還沒出發的時候可以（B4） */
   redraw(): boolean {
     if (this.phase !== "ready") return false;
     this.path = null;
@@ -219,15 +242,28 @@ export class MonkSession {
     return true;
   }
 
-  /** 按住或放開（E3）。畫好線之後第一次按住就開始走，之後不能重畫 */
-  setHolding(holding: boolean) {
-    if (holding !== this.holding && (this.phase === "ready" || this.phase === "walk")) this.inputs.push(holding);
-    this.holding = holding;
-    if (holding && this.phase === "ready" && this.sim) this.phase = "walk";
-  }
-
   get canRedraw() {
     return this.phase === "ready";
+  }
+
+  get canDepart() {
+    return this.phase === "ready" && this.sim !== null;
+  }
+
+  /** 出發（E3）：機關時鐘歸零、快轉重設成 1×，之後不能停、不能改線 */
+  depart(): boolean {
+    if (!this.canDepart) return false;
+    this.phase = "walk";
+    this.fast = false;
+    this.pending.push({ type: "depart" });
+    return true;
+  }
+
+  /** 快轉開關（E4）：只有走路時有用 */
+  setFast(fast: boolean): boolean {
+    if (this.phase !== "walk") return false;
+    this.fast = fast;
+    return true;
   }
 
   // ---- 暫停（B17、E6） ----
@@ -236,9 +272,6 @@ export class MonkSession {
     if (this.phase === "paused" || this.phase === "over") return;
     this.resumePhase = this.phase;
     this.phase = "paused";
-    this.holding = false;
-    this.inputs = [];
-    this.applied = false;
   }
 
   resume() {
@@ -247,13 +280,35 @@ export class MonkSession {
     this.resumePhase = null;
   }
 
+  // ---- 機關時鐘（B19、F14） ----
+
+  get mechPeriod(): number | null {
+    return mechanismPeriod(this.layout);
+  }
+
+  /** 畫線時預演的長度 L：沒畫線三個週期；畫了線是 max(兩個週期, 路線走完秒數 + 0.6) */
+  get loopSeconds(): number {
+    const period = this.mechPeriod ?? 1;
+    if (!this.path) return 3 * period;
+    return Math.max(2 * period, secondsFor(this.path.length) + MECH.loopTail);
+  }
+
+  /** 機關時鐘（秒）：走路時是出發後的模擬時間，畫線時在 0～L 之間反覆；沒有機關是 null */
+  get mechClock(): number | null {
+    if (this.mechPeriod === null) return null;
+    const phase = this.phase === "paused" ? this.resumePhase : this.phase;
+    if (phase === "walk" || phase === "falling" || phase === "spilled") return this.sim?.time ?? 0;
+    if (phase === "draw" || phase === "ready") return this.drawClock % this.loopSeconds;
+    return 0;
+  }
+
   // ---- 時間 ----
 
   /** 前進 deltaMs 毫秒（真實時間），回傳這段期間的事件 */
   update(deltaMs: number): SessionEvent[] {
     const delta = Math.min(MAX_FRAME_SECONDS, Math.max(0, deltaMs / 1000)) * this.timeScale;
     if (this.phase !== "paused" && this.phase !== "over") {
-      this.acc += delta;
+      this.acc += delta * (this.phase === "walk" && this.fast ? WALK.fastForward : 1);
       let guard = 0;
       while (this.acc >= STEP && guard++ < 20000) {
         this.acc -= STEP;
@@ -272,16 +327,22 @@ export class MonkSession {
     switch (this.phase) {
       case "intro":
         this.introLeft -= STEP;
-        if (this.introLeft <= 0) this.phase = "draw";
+        if (this.introLeft <= 0) {
+          this.phase = "draw";
+          this.drawClock = 0;
+        }
         return;
       case "draw":
       case "ready":
-        this.clock();
+        this.ticks += 1;
+        this.drawClock += STEP;
         if (this.autopilot) this.autoplayDraw();
         return;
       case "walk":
-        this.clock();
+        this.ticks += 1;
+        this.walkTicks += 1;
         this.walk();
+        this.watchCold();
         return;
       case "summit":
       case "falling":
@@ -294,8 +355,7 @@ export class MonkSession {
     }
   }
 
-  private clock() {
-    this.ticks += 1;
+  private watchCold() {
     const cold = this.temperature < TEMP.cold;
     if (cold && !this.wasCold) this.pending.push({ type: "cold" });
     this.wasCold = cold;
@@ -306,23 +366,16 @@ export class MonkSession {
       this.autoDraw += STEP;
       if (this.autoDraw < AUTO_DRAW_SECONDS) return;
       this.autoDraw = 0;
-      const line = idealLine(this.layout);
-      if (line) this.setLine(line);
+      this.setLine(routeLine(this.layout.routes[this.autoRoute]));
       return;
     }
-    if (this.phase === "ready") this.setHolding(true);
+    if (this.phase === "ready") this.depart();
   }
 
   private walk() {
     const sim = this.sim;
     if (!sim) return;
-    if (this.inputs.length > 0) this.applied = this.inputs.shift()!;
-    const hold = this.autopilot ? autopilotHold(sim, this.holding) : this.applied;
-    if (this.autopilot) {
-      this.holding = hold;
-      this.applied = hold;
-    }
-    stepFloor(sim, hold);
+    stepFloor(sim);
     this.soup = sim.soup;
     this.pending.push(...drainWalkEvents(sim));
     if (sim.done === "fall") {
@@ -334,26 +387,27 @@ export class MonkSession {
       this.endingLeft = this.reduced ? 0 : ENDING.emptySeconds;
       this.outcome = "empty";
     } else if (sim.done === "arrive") {
-      this.holding = false;
-      this.inputs = [];
-      this.applied = false;
+      this.fast = false;
+      this.chill += sim.chill;
       if (this.index === FLOORS - 1) {
         this.phase = "summit";
         this.endingLeft = this.reduced ? 0 : ENDING.summitSeconds;
         this.outcome = "summit";
         this.pending.push({ type: "summit" });
+        // 塔頂動畫看的是這一層的和尚：sim 留著，但溫度不再重複算這一層的噴水
+        this.sim = { ...sim, chill: 0 };
       } else {
         this.index += 1;
         this.path = null;
         this.sim = null;
         this.phase = "intro";
         this.introLeft = this.introSeconds();
+        // 過層固定算 1.6 秒（減少動態效果時鏡頭比較快，但時間一樣，同分比時間才公平）
+        this.ticks += CLIMB_TICKS;
         this.pending.push({ type: "floor", floor: this.floor });
       }
     }
   }
-
-  private outcome: Outcome = "summit";
 
   /** 結算（結局動畫結束時；測試也可以直接呼叫跳過動畫） */
   finish() {
@@ -361,7 +415,8 @@ export class MonkSession {
     const timeMs = this.timeMs;
     const soup = Math.max(0, Math.round(this.soup));
     const success = this.outcome === "summit";
-    const score = success ? scoreOf(soup, timeMs) : null;
+    const temp = displayTemp(this.temperature);
+    const score = success ? scoreOf(soup, temp) : null;
     this.result = {
       mode: this.mode,
       seed: this.tower.seed,
@@ -369,8 +424,8 @@ export class MonkSession {
       floor: this.floor,
       soup: this.outcome === "empty" ? 0 : soup,
       timeMs,
-      temp: displayTemp(timeMs),
-      band: tempBand(temperatureAt(timeMs)),
+      temp,
+      band: tempBand(temp),
       score,
       grade: score === null ? null : gradeOf(score),
     };
@@ -380,21 +435,29 @@ export class MonkSession {
 
   snapshot(): Snapshot {
     const sim = this.sim;
-    const soup = Math.max(0, this.soup);
+    const temperature = this.temperature;
     return {
       phase: this.phase,
       resumePhase: this.resumePhase,
       floor: this.floor,
-      soup,
-      temp: displayTemp(this.timeMs),
-      cold: this.temperature < TEMP.cold,
+      soup: Math.max(0, this.soup),
+      temp: displayTemp(temperature),
+      cold: temperature < TEMP.cold,
       lat: sim?.lat ?? 0,
       lon: sim?.lon ?? 0,
       tilt: sim ? tilt(sim) : 0,
-      holding: this.holding,
       hasLine: this.path !== null,
+      fast: this.fast,
+      mechClock: this.mechClock,
+      mechPeriod: this.mechPeriod,
       timeMs: this.timeMs,
       result: this.result,
     };
   }
+}
+
+/** 路線有沒有穿過實心的東西（牆、柱子、供桌、塔身、樓梯）：每 0.05 單位檢查一次 */
+export function crossesSolid(layout: Layout, path: Path): boolean {
+  for (let i = 0; i < path.xs.length; i++) if (solidAt(layout, { x: path.xs[i]!, z: path.zs[i]! })) return true;
+  return false;
 }

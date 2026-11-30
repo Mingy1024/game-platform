@@ -8,7 +8,7 @@ const GAME = "/games/monk-soup-tower";
 const ORIGIN = "http://localhost:3000";
 const RECORDS = "/api/games/monk-soup-tower/records";
 const LB = "/api/games/monk-soup-tower/leaderboard";
-const LOCAL = "game-station:monk-soup-tower:v1";
+const LOCAL = "game-station:monk-soup-tower:v2";
 
 type Vec2 = { x: number; z: number };
 type Result = { mode: string; seed: number | null; outcome: string; floor: number; soup: number; timeMs: number; temp: number; score: number | null; grade: string | null };
@@ -18,7 +18,8 @@ type Hook = {
     timeScale: number;
     phase: string;
     floor: number;
-    holding: boolean;
+    fast: boolean;
+    walkTicks: number;
     timeMs: number;
     soup: number;
     path: unknown;
@@ -27,15 +28,16 @@ type Hook = {
     sim: { s: number; lat: number; lon: number; v: number } | null;
     result: Result | null;
     setLine(points: Vec2[]): string;
-    setHolding(value: boolean): void;
+    depart(): boolean;
+    setFast(value: boolean): boolean;
     snapshot(): { phase: string; result: Result | null };
   };
   scene: {
-    stats: { calls: number; triangles: number; shadows: boolean; pixelRatio: number; drops: number; maxDrops: number; decals: number };
+    stats: { calls: number; triangles: number; shadows: boolean; pixelRatio: number; drops: number; maxDrops: number; decals: number; ticks: number; faded: number; camera: { pos: number[]; fov: number } };
     project(point: Vec2): { x: number; y: number };
   };
   sound: { log: { name: string }[]; state: Record<string, unknown> };
-  idealLine(layout: unknown): Vec2[] | null;
+  idealLine(layout: unknown, route?: "near" | "far"): Vec2[];
 };
 declare global {
   interface Window {
@@ -76,14 +78,14 @@ async function playToFinal(page: Page, scale = 10) {
   await expect(page.getByTestId("final-panel")).toBeVisible({ timeout: 120_000 });
 }
 
-/** 畫一條會走出外緣的線（終點仍在樓梯口），按住走到摔下去 */
+/** 畫一條會走出外緣的線（終點仍在樓梯口、不穿過塔身），出發後摔下去 */
 async function fallOff(page: Page) {
   await page.evaluate(() => {
     const s = window.__monkSoupTower.session;
-    const start = s.layout.start;
-    const out = Array.from({ length: 20 }, (_, i) => ({ x: start.x, z: start.z + (i * 2.5) / 19 }));
-    s.setLine([...out, s.layout.goal]);
-    s.setHolding(true);
+    const { start, goal } = s.layout;
+    const out = Array.from({ length: 20 }, (_, i) => ({ x: start.x, z: start.z + ((6.5 - start.z) * i) / 19 }));
+    s.setLine([...out, { x: 5.6, z: 6.5 }, { x: 5.6, z: goal.z }, goal]);
+    s.depart();
   });
 }
 
@@ -171,7 +173,7 @@ test.describe("目錄、介紹頁與整頁切換", () => {
     expect(problems).toEqual([]);
   });
 
-  test("N5 M3 介紹頁不載入 three.js 與音檔，按出發才載入場景與 13 個音效、背景音樂", async ({ page }) => {
+  test("N5 M3 H8 介紹頁不載入 three.js 與音檔，按出發才載入場景與 17 個音效（含 4 個機關音效）、背景音樂", async ({ page }) => {
     const urls: string[] = [];
     page.on("request", (request) => urls.push(request.url()));
     await page.goto(GAME);
@@ -179,8 +181,8 @@ test.describe("目錄、介紹頁與整頁切換", () => {
     expect(urls.filter((url) => /three|MonkStage|monk-soup-tower\/scene|sfx\/|music\//.test(url))).toEqual([]);
     await enter(page);
     expect(urls.some((url) => /monk-soup-tower\/scene|three/.test(url))).toBe(true);
-    await expect.poll(() => urls.filter((url) => /monk-soup-tower\/0\.1\.0\/(sfx|music)\//.test(url)).length, { timeout: 15_000 }).toBe(14);
-    await expect.poll(() => page.evaluate(() => (window.__monkSoupTower.sound.state as { loaded: number; failed: number; musicLoaded: boolean })), { timeout: 20_000 }).toMatchObject({ loaded: 13, failed: 0, musicLoaded: true });
+    await expect.poll(() => urls.filter((url) => /monk-soup-tower\/0\.1\.0\/(sfx|music)\//.test(url)).length, { timeout: 15_000 }).toBe(18);
+    await expect.poll(() => page.evaluate(() => (window.__monkSoupTower.sound.state as { loaded: number; failed: number; musicLoaded: boolean })), { timeout: 20_000 }).toMatchObject({ loaded: 17, failed: 0, musicLoaded: true });
   });
 });
 
@@ -203,7 +205,7 @@ test.describe("畫線與操作", () => {
     await drawWithMouse(page, line);
     await expect.poll(() => phase(page)).toBe("ready");
     await expect(page.getByTestId("redraw-button")).toBeVisible();
-    await expect(page.getByTestId("hold-button")).toBeVisible();
+    await expect(page.getByTestId("depart-button")).toBeEnabled();
   });
 
   test("E1 E5 手機：手指從和尚腳下往下 56 px 按住拖曳也能畫（筆尖在手指上方）；畫線時頁面不捲動、不選字", async ({ page }, info) => {
@@ -232,9 +234,12 @@ test.describe("畫線與操作", () => {
     expect(await page.evaluate(() => window.scrollY)).toBe(0);
   });
 
-  test("E3 E4 B4 空白鍵按住走、放開停；走之前 R 能重畫、開始走之後不能；Esc 暫停與繼續", async ({ page }, info) => {
+  test("E3 E4 E5 B4 B18 線沒畫好時出發是灰的；R 重畫；空白鍵出發；走路時空白鍵與 F 切換 2×；出發後不能重畫；Esc 暫停與繼續", async ({ page }, info) => {
     test.skip(info.project.name !== "desktop", "鍵盤只在電腦測");
     await enter(page);
+    await expect(page.getByTestId("depart-button")).toBeDisabled();
+    await page.keyboard.press(" ");
+    expect(await phase(page)).toBe("draw");
     await page.evaluate(() => {
       const s = window.__monkSoupTower.session;
       s.setLine(window.__monkSoupTower.idealLine(s.layout)!);
@@ -245,15 +250,22 @@ test.describe("畫線與操作", () => {
       const s = window.__monkSoupTower.session;
       s.setLine(window.__monkSoupTower.idealLine(s.layout)!);
     });
-    await page.keyboard.down(" ");
+    await expect(page.getByTestId("depart-button")).toBeEnabled();
+    await page.keyboard.press(" ");
     await expect.poll(() => phase(page)).toBe("walk");
-    await page.waitForTimeout(500);
-    await page.keyboard.up(" ");
-    expect(await page.evaluate(() => window.__monkSoupTower.session.holding)).toBe(false);
-    await expect.poll(() => page.evaluate(() => window.__monkSoupTower.session.sim!.v), { timeout: 3000 }).toBe(0);
+    await expect(page.getByTestId("depart-button")).toHaveCount(0);
+    await expect(page.getByTestId("redraw-button")).toHaveCount(0);
+    const fast = page.getByTestId("fast-button");
+    await expect(fast).toHaveAttribute("aria-pressed", "false");
+    await page.keyboard.press(" ");
+    await expect(fast).toHaveAttribute("aria-pressed", "true");
+    expect(await page.evaluate(() => window.__monkSoupTower.session.fast)).toBe(true);
+    await page.keyboard.press("f");
+    await expect(fast).toHaveAttribute("aria-pressed", "false");
+    await fast.click();
+    await expect(fast).toHaveAttribute("aria-pressed", "true");
     await page.keyboard.press("r");
     expect(await phase(page)).toBe("walk");
-    await expect(page.getByTestId("redraw-button")).toHaveCount(0);
     await page.keyboard.press("Escape");
     await expect(page.getByTestId("pause-dialog")).toBeVisible();
     await page.keyboard.press("Escape");
@@ -261,20 +273,28 @@ test.describe("畫線與操作", () => {
     expect(await phase(page)).toBe("walk");
   });
 
-  test("E3 畫面任何地方按住都能走（滑鼠左鍵或手指），放開就停", async ({ page }) => {
+  test("E3 E8 點「出發」開始自動走；走路時拖曳與點擊畫面沒有作用", async ({ page }) => {
     await enter(page);
     await page.evaluate(() => {
       const s = window.__monkSoupTower.session;
       s.setLine(window.__monkSoupTower.idealLine(s.layout)!);
     });
+    await page.getByTestId("depart-button").click();
+    await expect.poll(() => phase(page)).toBe("walk");
+    const before = await page.evaluate(() => ({ fast: window.__monkSoupTower.session.fast, path: window.__monkSoupTower.session.path !== null }));
     const box = (await page.getByTestId("game-frame").boundingBox())!;
     await page.getByTestId("game-frame").evaluate((el, b) => {
-      el.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerId: 3, pointerType: "touch", isPrimary: true, clientX: b.x + b.width / 2, clientY: b.y + b.height * 0.4, button: 0 }));
+      const at = (y: number) => ({ bubbles: true, pointerId: 3, pointerType: "touch", isPrimary: true, clientX: b.x + b.width / 2, clientY: b.y + b.height * y, button: 0 });
+      el.dispatchEvent(new PointerEvent("pointerdown", at(0.4)));
+      el.dispatchEvent(new PointerEvent("pointermove", at(0.5)));
+      el.dispatchEvent(new PointerEvent("pointerup", at(0.5)));
     }, box);
-    await expect.poll(() => phase(page)).toBe("walk");
-    expect(await page.evaluate(() => window.__monkSoupTower.session.holding)).toBe(true);
-    await page.getByTestId("game-frame").evaluate((el) => el.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 3, pointerType: "touch" })));
-    expect(await page.evaluate(() => window.__monkSoupTower.session.holding)).toBe(false);
+    expect(await phase(page)).toBe("walk");
+    expect(await page.evaluate(() => ({ fast: window.__monkSoupTower.session.fast, path: window.__monkSoupTower.session.path !== null }))).toEqual(before);
+    // 一直往前走，不會停
+    const s1 = await page.evaluate(() => window.__monkSoupTower.session.sim!.s);
+    await page.waitForTimeout(400);
+    expect(await page.evaluate(() => window.__monkSoupTower.session.sim!.s)).toBeGreaterThan(s1);
   });
 
   test("E6 切到背景分頁、視窗失焦時自動暫停", async ({ page }) => {
@@ -295,7 +315,7 @@ test.describe("畫線與操作", () => {
 });
 
 test.describe("流程、畫面與結算", () => {
-  test("F1 F2 G1 B15 一局：層數牌、畫線、按住走、過層 … 送達塔頂結算；畫面只有層數、聲音鈕、暫停、湯量、溫度，沒有碼錶；主控台沒有錯誤", async ({ page }) => {
+  test("F1 F2 G1 B15 N6 一局：層數牌、畫線、出發自動走、過層 … 送達塔頂結算；第 1 層畫面只有層數、聲音鈕、暫停、湯量、溫度，沒有碼錶；主控台沒有錯誤", async ({ page }) => {
     const problems = watchConsole(page);
     await page.goto(GAME);
     await page.getByTestId("depart-fixed").click();
@@ -391,7 +411,7 @@ test.describe("流程、畫面與結算", () => {
       await page.evaluate(() => {
         const s = window.__monkSoupTower.session;
         s.setLine(window.__monkSoupTower.idealLine(s.layout)!);
-        s.setHolding(true);
+        s.depart();
       });
       await page.waitForTimeout(300);
       // 用力晃：連續幾格把湯面推過門檻
@@ -422,7 +442,11 @@ test.describe("流程、畫面與結算", () => {
     await enter(page);
     await expect(page.getByTestId("icon-steam")).toBeVisible();
     await page.evaluate(() => {
-      (window.__monkSoupTower.session as unknown as { ticks: number }).ticks = 60 * 101;
+      // 溫度只在走路時降：直接設成走了 51 秒（80 − 0.6 × 51 = 49.4℃）
+      const s = window.__monkSoupTower.session;
+      s.setLine(window.__monkSoupTower.idealLine(s.layout)!);
+      s.depart();
+      s.walkTicks = 60 * 51;
     });
     await expect(page.getByTestId("hud-temp")).toHaveAttribute("data-cold", "true");
     await expect(page.getByTestId("icon-cold")).toBeVisible();
@@ -452,7 +476,7 @@ test.describe("3D 效能", () => {
       await page.evaluate(() => {
         const s = window.__monkSoupTower.session;
         s.setLine(window.__monkSoupTower.idealLine(s.layout)!);
-        s.setHolding(true);
+        s.depart();
       });
       await page.waitForTimeout(700);
       await check(`floor ${floor + 1} walk`);
@@ -528,6 +552,17 @@ test.describe("紀錄與分享", () => {
     await expect(page.getByTestId("departure-board")).toBeVisible();
     await expect(page.getByTestId("shared-banner")).toHaveCount(0);
     expect((await page.request.get(`${GAME}/r/AAAAAAAAAAAAAAAAAAAAAAA/card`)).status()).toBe(404);
+  });
+
+  test("J8 第 1 版的成績連結：顯示「這是舊版的成績」，沒有「挑戰同一座塔」；成績圖照常產生", async ({ page }) => {
+    const code = "AQEAABDhA8AAAJxAA01H";
+    await openLink(page, `${GAME}/r/${code}`);
+    await expect(page.getByTestId("shared-banner")).toBeVisible();
+    await expect(page.getByTestId("legacy-note")).toHaveText("這是舊版的成績");
+    await expect(page.getByTestId("challenge-same")).toHaveCount(0);
+    const card = await page.request.get(`${GAME}/r/${code}/card`);
+    expect(card.status()).toBe(200);
+    expect(card.headers()["content-type"]).toContain("image/png");
   });
 
   test("D3 J7 隨機模式：結算顯示塔號；分享連結有「挑戰同一座塔」，用同一個塔號開始", async ({ page, context }, info) => {
@@ -639,7 +674,8 @@ test.describe("多語系與版面", () => {
           const s = window.__monkSoupTower.session;
           s.setLine(window.__monkSoupTower.idealLine(s.layout)!);
         });
-        expect(await problems(["redraw-button", "hold-button", "pause-button", "mute-button", "music-button"], true), `${prefix} hud`).toEqual([]);
+        await expect(page.getByTestId("redraw-button")).toBeVisible();
+        expect(await problems(["redraw-button", "depart-button", "pause-button", "mute-button", "music-button"], true), `${prefix} hud`).toEqual([]);
         await playToFinal(page);
         expect(await problems(["final-mode", "final-temp", "final-time"]), `${prefix} final text`).toEqual([]);
         expect(await problems(["share-button", "again-button", "back-to-intro-button"], true), `${prefix} final buttons`).toEqual([]);
@@ -654,7 +690,7 @@ test.describe("多語系與版面", () => {
       const s = window.__monkSoupTower.session;
       s.setLine(window.__monkSoupTower.idealLine(s.layout)!);
     });
-    for (const id of ["pause-button", "mute-button", "music-button", "redraw-button", "hold-button"]) {
+    for (const id of ["pause-button", "mute-button", "music-button", "redraw-button", "depart-button"]) {
       const element = page.getByTestId(id);
       const box = (await element.boundingBox())!;
       expect(box.width, id).toBeGreaterThanOrEqual(44);
@@ -679,7 +715,7 @@ type Body = { fixed?: { score: number; timeMs: number } | null; random?: unknown
 
 async function postAsNew(context: BrowserContext | Page, bests: ReturnType<typeof best>[], extra: Record<string, unknown> = {}) {
   const syncId = `id-${unique()}`;
-  const response = await context.request.post(`${RECORDS}/sync`, { headers: { Origin: ORIGIN }, data: { syncId, playerId: null, bests, ...extra } });
+  const response = await context.request.post(`${RECORDS}/sync`, { headers: { Origin: ORIGIN }, data: { rules: 2, syncId, playerId: null, bests, ...extra } });
   return { response, syncId, body: (await response.json().catch(() => null)) as Body };
 }
 const mine = async (context: BrowserContext, player: string) =>
@@ -694,7 +730,7 @@ test.describe("帳號紀錄與排行榜 API", () => {
     expect(first.body).toMatchObject({ fixed: { score: 800, timeMs: 50_000 }, random: { score: 990, timeMs: 9000 } });
     const guestA = first.body!.guest!.playerId;
     const sync = (context: BrowserContext, bests: ReturnType<typeof best>[], playerId: string) =>
-      context.request.post(`${RECORDS}/sync`, { headers: { Origin: ORIGIN }, data: { syncId: `id-${unique()}`, playerId, bests } });
+      context.request.post(`${RECORDS}/sync`, { headers: { Origin: ORIGIN }, data: { rules: 2, syncId: `id-${unique()}`, playerId, bests } });
     expect(((await (await sync(a, [best(700, 1000)], guestA)).json()) as Body)!.fixed).toEqual({ score: 800, timeMs: 50_000 });
     expect(((await (await sync(a, [best(800, 40_000)], guestA)).json()) as Body)!.fixed).toEqual({ score: 800, timeMs: 40_000 });
     // 同一批重送：結果不變（冪等）
@@ -725,13 +761,13 @@ test.describe("帳號紀錄與排行榜 API", () => {
     const id = ok.body!.guest!.playerId;
     expect((await context.request.get(`${RECORDS}?player=${id}`)).status()).toBe(200);
     expect((await context.request.get(`${RECORDS}?player=someone-else`)).status()).toBe(409);
-    const mismatch = await context.request.post(`${RECORDS}/sync`, { headers: { Origin: ORIGIN }, data: { syncId: `id-${unique()}`, playerId: "someone-else", bests: [best(1)] } });
+    const mismatch = await context.request.post(`${RECORDS}/sync`, { headers: { Origin: ORIGIN }, data: { rules: 2, syncId: `id-${unique()}`, playerId: "someone-else", bests: [best(1)] } });
     expect(mismatch.status()).toBe(409);
-    const cross = await context.request.post(`${RECORDS}/sync`, { headers: { Origin: "https://evil.example" }, data: { syncId: `id-${unique()}`, playerId: id, bests: [best(1)] } });
+    const cross = await context.request.post(`${RECORDS}/sync`, { headers: { Origin: "https://evil.example" }, data: { rules: 2, syncId: `id-${unique()}`, playerId: id, bests: [best(1)] } });
     expect(cross.status()).toBe(403);
     // 合法的同步內容加上 JSON 空白：8 KB 以內照常收下，超過才回 413（分辨大小限制和格式錯誤）
     const padded = (size: number) => {
-      const body = JSON.stringify({ syncId: `id-${unique()}`, playerId: id, bests: [best(51)] });
+      const body = JSON.stringify({ rules: 2, syncId: `id-${unique()}`, playerId: id, bests: [best(51)] });
       return body.slice(0, -1) + " ".repeat(size - body.length) + "}";
     };
     const within = await context.request.post(`${RECORDS}/sync`, { headers: { Origin: ORIGIN, "content-type": "application/json" }, data: padded(8000) });
@@ -746,7 +782,7 @@ test.describe("帳號紀錄與排行榜 API", () => {
     const context = await newBrowser(browser);
     const first = await postAsNew(context, [best(900)]);
     await context.clearCookies();
-    const again = await context.request.post(`${RECORDS}/sync`, { headers: { Origin: ORIGIN }, data: { syncId: first.syncId, playerId: null, bests: [best(900)] } });
+    const again = await context.request.post(`${RECORDS}/sync`, { headers: { Origin: ORIGIN }, data: { rules: 2, syncId: first.syncId, playerId: null, bests: [best(900)] } });
     expect(((await again.json()) as Body)!.guest!.playerId).toBe(first.body!.guest!.playerId);
     await context.close();
   });
@@ -880,5 +916,49 @@ test.describe("玩完一局：訪客上榜", () => {
     expect(posts[0]).toContain("/api/play-count/monk-soup-tower");
     await page.waitForTimeout(1200);
     expect(posts).toHaveLength(1);
+  });
+});
+
+test.describe("第 2 版：機關時鐘、腳印、柱子、舊版同步", () => {
+  test("F14 B24 F6 第 3 層有機關時鐘；畫好線有每秒腳印、出發後收掉；走路時擋住和尚的柱子會淡掉", async ({ page }) => {
+    await enter(page);
+    await expect(page.getByTestId("hud-clock")).toHaveCount(0);
+    await page.evaluate(() => {
+      const s = window.__monkSoupTower.session as unknown as { index: number; path: null; sim: null; phase: string };
+      s.index = 2;
+      s.path = null;
+      s.sim = null;
+      s.phase = "draw";
+    });
+    await expect(page.getByTestId("hud-clock")).toBeVisible();
+    await expect(page.getByTestId("hud-clock")).toContainText("秒");
+    await page.evaluate(() => {
+      const s = window.__monkSoupTower.session;
+      s.setLine(window.__monkSoupTower.idealLine(s.layout)!);
+    });
+    await expect.poll(() => page.evaluate(() => window.__monkSoupTower.scene.stats.ticks)).toBeGreaterThan(3);
+    await page.getByTestId("depart-button").click();
+    await expect.poll(() => page.evaluate(() => window.__monkSoupTower.scene.stats.ticks)).toBe(0);
+    const t0 = Number(await page.getByTestId("hud-clock").getAttribute("data-time"));
+    expect(t0).toBeLessThan(0.6);
+    // 穿過殿堂時，至少有一段時間有柱子淡掉
+    let faded = 0;
+    for (let i = 0; i < 40 && (await phase(page)) === "walk"; i++) {
+      faded = Math.max(faded, await page.evaluate(() => window.__monkSoupTower.scene.stats.faded));
+      await page.waitForTimeout(100);
+    }
+    expect(faded).toBeGreaterThan(0);
+  });
+
+  test("P12 T14 第 1 版的前端（沒帶規則版本）送來的紀錄 400、不寫入；帶規則版本照常上榜", async ({ browser }, info) => {
+    test.skip(info.project.name !== "desktop", "API 只測一次");
+    const context = await newBrowser(browser);
+    const old = await context.request.post(`${RECORDS}/sync`, { headers: { Origin: ORIGIN }, data: { syncId: `id-${unique()}`, playerId: null, bests: [best(990)] } });
+    expect(old.status()).toBe(400);
+    expect((await context.cookies()).find((c) => c.name === "gs_guest")).toBeUndefined();
+    const ok = await postAsNew(context, [best(60)]);
+    expect(ok.response.status()).toBe(200);
+    expect(ok.body?.fixed?.score).toBe(60);
+    await context.close();
   });
 });

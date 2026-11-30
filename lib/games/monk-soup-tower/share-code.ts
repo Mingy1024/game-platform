@@ -1,14 +1,17 @@
-import { LIMITS, SEED } from "./config";
-import { displayTemp, gradeOf, scoreOf, tempBand, temperatureAt, type Grade, type TempBand } from "./scoring";
+import { LIMITS, RULES_VERSION, SEED, TEMP } from "./config";
+import { displayTemp, gradeOf, scoreOf, tempBand, tempFactor, type Grade, type TempBand } from "./scoring";
 import type { Mode } from "./tower";
 
 /**
  * 成績代碼（J3）：把送達塔頂的一局編進網址，分享連結不需要資料庫。
- * 內容是模式、塔號（隨機模式）、湯量（千分比）、總時間、得分與是否破紀錄。
- * 得分一定要等於「湯量與時間算出來的分數」，被改過、格式不對、版本不符都回傳 null。
+ * 第 2 版的內容是規則版本、模式、塔號（隨機模式）、湯量（千分比）、溫度（0.1℃）、總時間、得分與是否破紀錄。
+ * 溫度不再能從時間算出來（只在走路時降、被噴水另外降），所以直接編進去；得分一定要等於「湯量與溫度算出來的分數」。
+ * 第 1 版的代碼（2026-11-28～11-30 分享出去的）照舊解得開，但標成舊版（J8）：顯示「這是舊版的成績」、不提供挑戰同一座塔。
+ * 被改過、格式不對都回傳 null。
  */
-const VERSION = 1;
-const BYTES = 1 + 1 + 4 + 2 + 4 + 2 + 1;
+const V1 = 1;
+const V1_BYTES = 1 + 1 + 4 + 2 + 4 + 2 + 1;
+const BYTES = 1 + 1 + 4 + 2 + 2 + 4 + 2 + 1;
 
 export type SharedRun = {
   mode: Mode;
@@ -16,12 +19,14 @@ export type SharedRun = {
   seed: number | null;
   /** 剩下的湯（千分比） */
   soup: number;
+  /** 送到時的溫度（1 位小數） */
+  temp: number;
   timeMs: number;
   score: number;
   newRecord: boolean;
 };
 
-export type DecodedRun = SharedRun & { temp: number; band: TempBand; grade: Grade };
+export type DecodedRun = SharedRun & { band: TempBand; grade: Grade; /** 第 1 版規則的成績 */ legacy: boolean };
 
 function checksum(bytes: Uint8Array, length: number): number {
   let sum = 0x6b;
@@ -45,39 +50,83 @@ function fromBase64Url(text: string): Uint8Array | null {
   }
 }
 
+const tenths = (celsius: number) => Math.max(0, Math.min(TEMP.start * 10, Math.round(celsius * 10)));
+
 export function encodeRun(run: SharedRun): string {
   const bytes = new Uint8Array(BYTES);
   const view = new DataView(bytes.buffer);
-  view.setUint8(0, VERSION);
+  view.setUint8(0, RULES_VERSION);
+  view.setUint8(1, (run.mode === "random" ? 1 : 0) | (run.newRecord ? 2 : 0));
+  view.setUint32(2, run.mode === "random" ? (run.seed ?? 0) : 0);
+  view.setUint16(6, Math.max(0, Math.min(1000, Math.round(run.soup))));
+  view.setUint16(8, tenths(run.temp));
+  view.setUint32(10, Math.max(0, Math.round(run.timeMs)));
+  view.setUint16(14, Math.max(0, Math.min(1000, Math.round(run.score))));
+  bytes[BYTES - 1] = checksum(bytes, BYTES - 1);
+  return toBase64Url(bytes);
+}
+
+/** 第 1 版的規則：溫度從開局就每秒降 0.3℃（含畫線），評級 820／680／480 */
+const v1Temp = (ms: number) => Math.max(0, TEMP.start - (0.3 * ms) / 1000);
+const v1Display = (ms: number) => Math.floor(v1Temp(ms) * 10 + 1e-9) / 10;
+const v1Score = (soup: number, ms: number) => Math.max(0, Math.min(1000, Math.round(Math.max(0, Math.min(1000, soup)) * tempFactor(v1Temp(ms)))));
+const v1Grade = (score: number): Grade => (score >= 820 ? "S" : score >= 680 ? "A" : score >= 480 ? "B" : "C");
+
+/** 第 1 版的代碼（測試用：產生一個舊版代碼） */
+export function encodeLegacyRun(run: Omit<SharedRun, "temp">): string {
+  const bytes = new Uint8Array(V1_BYTES);
+  const view = new DataView(bytes.buffer);
+  view.setUint8(0, V1);
   view.setUint8(1, (run.mode === "random" ? 1 : 0) | (run.newRecord ? 2 : 0));
   view.setUint32(2, run.mode === "random" ? (run.seed ?? 0) : 0);
   view.setUint16(6, Math.max(0, Math.min(1000, Math.round(run.soup))));
   view.setUint32(8, Math.max(0, Math.round(run.timeMs)));
   view.setUint16(12, Math.max(0, Math.min(1000, Math.round(run.score))));
-  bytes[BYTES - 1] = checksum(bytes, BYTES - 1);
+  bytes[V1_BYTES - 1] = checksum(bytes, V1_BYTES - 1);
   return toBase64Url(bytes);
+}
+
+function header(view: DataView): { mode: Mode; seed: number | null; newRecord: boolean } | null {
+  const flags = view.getUint8(1);
+  if (flags > 0b11) return null;
+  const mode: Mode = flags & 1 ? "random" : "fixed";
+  const rawSeed = view.getUint32(2);
+  if (mode === "random" && (rawSeed < SEED.min || rawSeed > SEED.max)) return null;
+  if (mode === "fixed" && rawSeed !== 0) return null;
+  return { mode, seed: mode === "random" ? rawSeed : null, newRecord: (flags & 2) !== 0 };
 }
 
 export function decodeRun(code: string): DecodedRun | null {
   if (typeof code !== "string" || code.length > 64) return null;
   const bytes = fromBase64Url(code);
-  if (!bytes || bytes.length !== BYTES) return null;
-  if (bytes[BYTES - 1] !== checksum(bytes, BYTES - 1)) return null;
+  if (!bytes || (bytes.length !== BYTES && bytes.length !== V1_BYTES)) return null;
+  if (bytes[bytes.length - 1] !== checksum(bytes, bytes.length - 1)) return null;
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  if (view.getUint8(0) !== VERSION) return null;
-  const flags = view.getUint8(1);
-  if (flags > 0b11) return null;
-  const mode: Mode = flags & 1 ? "random" : "fixed";
-  const rawSeed = view.getUint32(2);
+  const version = view.getUint8(0);
+  const head = header(view);
+  if (!head) return null;
+
+  if (version === V1 && bytes.length === V1_BYTES) {
+    const soup = view.getUint16(6);
+    const timeMs = view.getUint32(8);
+    const score = view.getUint16(12);
+    if (soup > 1000 || timeMs < LIMITS.minTimeMs || timeMs > LIMITS.maxTimeMs) return null;
+    if (score !== v1Score(soup, timeMs)) return null;
+    const run = { ...head, soup, timeMs, score };
+    if (encodeLegacyRun(run) !== code) return null;
+    const temp = v1Display(timeMs);
+    return { ...run, temp, band: tempBand(temp), grade: v1Grade(score), legacy: true };
+  }
+
+  if (version !== RULES_VERSION || bytes.length !== BYTES) return null;
   const soup = view.getUint16(6);
-  const timeMs = view.getUint32(8);
-  const score = view.getUint16(12);
-  if (mode === "random" && (rawSeed < SEED.min || rawSeed > SEED.max)) return null;
-  if (mode === "fixed" && rawSeed !== 0) return null;
-  if (soup > 1000 || timeMs < LIMITS.minTimeMs || timeMs > LIMITS.maxTimeMs) return null;
-  if (score !== scoreOf(soup, timeMs)) return null;
-  const run: SharedRun = { mode, seed: mode === "random" ? rawSeed : null, soup, timeMs, score, newRecord: (flags & 2) !== 0 };
+  const temp = view.getUint16(8) / 10;
+  const timeMs = view.getUint32(10);
+  const score = view.getUint16(14);
+  if (soup > 1000 || temp > TEMP.start || timeMs < LIMITS.minTimeMs || timeMs > LIMITS.maxTimeMs) return null;
+  if (score !== scoreOf(soup, temp)) return null;
+  const run: SharedRun = { ...head, soup, temp: displayTemp(temp), timeMs, score };
   // 只接受正規的編碼：同一份成績不能有好幾種寫法
   if (encodeRun(run) !== code) return null;
-  return { ...run, temp: displayTemp(timeMs), band: tempBand(temperatureAt(timeMs)), grade: gradeOf(score) };
+  return { ...run, band: tempBand(run.temp), grade: gradeOf(score), legacy: false };
 }

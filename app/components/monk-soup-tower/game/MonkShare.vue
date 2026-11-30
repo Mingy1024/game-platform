@@ -18,7 +18,7 @@ const emit = defineEmits<{ close: [] }>();
 
 const path = computed(() => {
   const r = props.result;
-  const code = encodeRun({ mode: r.mode, seed: r.seed, soup: r.soup, timeMs: r.timeMs, score: r.score ?? 0, newRecord: props.newRecord });
+  const code = encodeRun({ mode: r.mode, seed: r.seed, soup: r.soup, temp: r.temp, timeMs: r.timeMs, score: r.score ?? 0, newRecord: props.newRecord });
   return localePath(props.locale, `/games/monk-soup-tower/r/${code}`);
 });
 const values = computed(() => ({ score: formatNumber(props.result.score ?? 0, props.locale), grade: props.result.grade ?? "" }));

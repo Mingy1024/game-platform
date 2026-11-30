@@ -1,39 +1,59 @@
-import { CAMERA, SAFE } from "./config";
-import type { Layout, Vec2 } from "./layouts";
-import type { PathSample } from "./path";
+import { CAMERA, FADE, SAFE } from "./config";
+import type { Vec2 } from "./layouts";
 
 /**
- * 鏡頭（F4、F5、G1、G5）。three.js 的場景照這裡的數值擺鏡頭；
+ * 鏡頭（F4、F5、F6、G5，第 2 版）。three.js 的場景照這裡的數值擺鏡頭；
  * 另外提供不依賴 three.js 的投影計算，單元測試用它檢查版型在畫線鏡頭下有沒有落在畫面內（D7）。
  */
 export type Vec3 = [number, number, number];
 export type CameraPose = { pos: Vec3; target: Vec3; fov: number };
 
-/** 畫線鏡頭：塔外右前方高處往下看；翻轉的版型從左前方看 */
-export function drawCamera(flipped: boolean): CameraPose {
-  const { pos, target, fov } = CAMERA.draw;
-  const sign = flipped ? -1 : 1;
-  return { pos: [pos[0] * sign, pos[1], pos[2]], target: [target[0] * sign, target[1], target[2]], fov };
+const rad = (deg: number) => (deg * Math.PI) / 180;
+
+/**
+ * 畫線鏡頭（F4）：整層近俯視，從正上方偏前 70° 往下看；距離讓水平剛好放進 11.5 單位（每層的路在畫面上一樣寬）。
+ * aspect：畫面寬 ÷ 高
+ */
+export function drawCamera(aspect: number): CameraPose {
+  const { tilt, fov, width, target } = CAMERA.draw;
+  const half = Math.tan(rad(fov) / 2);
+  const d = width / 2 / (half * aspect);
+  return { pos: [target[0], target[1] + Math.sin(rad(tilt)) * d, target[2] + Math.cos(rad(tilt)) * d], target: [...target], fov };
 }
 
 /**
- * 走路鏡頭：和尚後方 2.8、內側（靠塔身那一側）0.9、高 3.9，看向前方路線（F5）。
- * here：和尚所在的路線點；ahead：往前 lookAhead 單位的路線點；y：腳下高度
+ * 走路鏡頭的方向（往塔外的單位向量）：和尚離塔心 1.6 以上時是和尚離塔心的方向；在殿堂中央附近時沿用上一個方向（F5）。
  */
-export function walkCamera(here: PathSample, ahead: Vec2, y = 0): CameraPose {
+export function outwardOf(p: Vec2, previous: Vec2): Vec2 {
+  const r = Math.hypot(p.x, p.z);
+  return r > CAMERA.walk.keepRadius ? { x: p.x / r, z: p.z / r } : previous;
+}
+
+/**
+ * 走路鏡頭（F5）：在和尚離塔心方向的外側、仰角 52°、距離 12；看的點在和尚前方 1.2、往塔心 1.8（和尚落在畫面中下方）。
+ * p：和尚的位置；(tx, tz)：面向；y：腳下高度；out：outwardOf 的結果
+ */
+export function walkCamera(p: Vec2, tx: number, tz: number, y: number, out: Vec2): CameraPose {
   const w = CAMERA.walk;
-  let nx = -here.tz;
-  let nz = here.tx;
-  // 法向量朝塔身（原點）那一側才是「內側」
-  if (nx * -here.x + nz * -here.z < 0) {
-    nx = -nx;
-    nz = -nz;
-  }
-  return {
-    pos: [here.x - here.tx * w.back + nx * w.inside, y + w.height, here.z - here.tz * w.back + nz * w.inside],
-    target: [ahead.x, y + w.lookY, ahead.z],
-    fov: w.fov,
-  };
+  const target: Vec3 = [p.x + tx * w.ahead - out.x * w.inward, y + w.lookY, p.z + tz * w.ahead - out.z * w.inward];
+  const flat = w.distance * Math.cos(rad(w.elevation));
+  return { pos: [target[0] + out.x * flat, target[1] + w.distance * Math.sin(rad(w.elevation)), target[2] + out.z * flat], target, fov: w.fov };
+}
+
+/** 跟拍的指數平滑：每秒 4（F5）。回傳這一格要往目標移動的比例 */
+export const followFactor = (dt: number): number => 1 - Math.exp(-CAMERA.walk.follow * dt);
+
+/**
+ * 擋住和尚的柱子（F6）：柱子中心到「鏡頭→和尚」連線（俯視）的距離小於 0.75＋柱寬一半，而且比和尚靠近鏡頭。
+ * camera、monk、post 都是俯視座標；halfWidth 是柱子寬度的一半
+ */
+export function blocksView(camera: Vec2, monk: Vec2, post: Vec2, halfWidth: number): boolean {
+  const dx = monk.x - camera.x;
+  const dz = monk.z - camera.z;
+  const len2 = dx * dx + dz * dz || 1;
+  const t = ((post.x - camera.x) * dx + (post.z - camera.z) * dz) / len2;
+  if (t <= 0 || t >= 1) return false;
+  return Math.hypot(post.x - (camera.x + dx * t), post.z - (camera.z + dz * t)) < FADE.margin + halfWidth;
 }
 
 const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -63,16 +83,3 @@ export function project(camera: CameraPose, point: Vec3, width: number = SAFE.wi
 /** 畫面上的點在不在安全區（不被上方 HUD、下方按鈕蓋住，D7） */
 export const inSafeArea = (p: { x: number; y: number } | null): boolean =>
   p !== null && p.x >= 0 && p.x <= SAFE.width && p.y >= SAFE.top && p.y <= SAFE.height - SAFE.bottom;
-
-/**
- * 路線區域：起點所在的前廊（從起點往左多留 1 單位）、轉角與右廊（到樓梯口後方 1 單位）。
- * 玩家只會在這一段畫線；背面與另一側的迴廊被塔身擋住、也不在畫面裡。
- */
-export function routeRegion(layout: Layout): { x0: number; x1: number; z0: number; z1: number }[] {
-  const sign = layout.flipped ? -1 : 1;
-  const sx = layout.start.x * sign;
-  const front = { x0: sx - 1, x1: 5, z0: 3, z1: 5 };
-  const right = { x0: 3, x1: 5, z0: layout.goal.z - 1, z1: 3 };
-  const mirror = (r: typeof front) => (sign === 1 ? r : { x0: -r.x1, x1: -r.x0, z0: r.z0, z1: r.z1 });
-  return [mirror(front), mirror(right)];
-}

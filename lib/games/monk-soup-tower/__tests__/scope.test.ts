@@ -88,7 +88,7 @@ describe("H 美術資產與 3D", () => {
     expect(scene).toContain("Math.min(window.devicePixelRatio || 1, QUALITY.maxPixelRatio)");
     expect(scene).toMatch(/renderer\.shadowMap\.enabled = false;[\s\S]*renderer\.setPixelRatio\(1\)/);
   });
-  it("H8 three.js 只在遊戲畫面載入；音效合計 ≤ 600 KB、背景音樂 ≤ 750 KB（有交檔時）", () => {
+  it("H8 three.js 只在遊戲畫面載入；音效合計 ≤ 700 KB（第 2 版多 4 個機關音效）、背景音樂 ≤ 750 KB（有交檔時）", () => {
     for (const file of ["app/components/monk-soup-tower/MonkSoupTowerPage.vue", "app/components/monk-soup-tower/MonkBoard.vue", "app/components/monk-soup-tower/MonkSoupTowerExperience.vue"]) {
       expect(read(file), file).not.toMatch(/from "three"|games\/monk-soup-tower\/scene/);
     }
@@ -96,7 +96,7 @@ describe("H 美術資產與 3D", () => {
     const dir = join(root, "public", SOUND_BASE);
     if (AUDIO_READY) {
       const total = SOUND_FILES.reduce((sum, file) => sum + statSync(join(dir, file)).size, 0);
-      expect(total).toBeLessThanOrEqual(600 * 1024);
+      expect(total).toBeLessThanOrEqual(700 * 1024);
       expect(statSync(join(root, "public/games/monk-soup-tower/0.1.0/music/bgm.mp3")).size).toBeLessThanOrEqual(750 * 1024);
     } else {
       // 還沒交檔：不放任何音檔，也不送請求（sound.ts 看 AUDIO_READY）

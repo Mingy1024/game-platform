@@ -159,3 +159,22 @@ export function sampleAt(path: Path, at: number): PathSample {
 /** 一條線的起點、終點（給起終點檢查用） */
 export const firstPoint = (points: Vec2[]): Vec2 | undefined => points[0];
 export const lastPoint = (points: Vec2[]): Vec2 | undefined => points[points.length - 1];
+
+/**
+ * 參考路線（版型裡的近路、遠路）變成「玩家用手指畫一條漂亮的線」會得到的原始點：
+ * 用 Catmull-Rom 把幾個轉折點連成平滑曲線，每 0.1 單位取一點。自動駕駛與測試用。
+ */
+export function routeLine(waypoints: Vec2[]): Vec2[] {
+  if (waypoints.length < 2) return [...waypoints];
+  const out: Vec2[] = [];
+  for (let i = 0; i < waypoints.length - 1; i++) {
+    const p1 = waypoints[i]!;
+    const p2 = waypoints[i + 1]!;
+    const p0 = waypoints[i - 1] ?? { x: 2 * p1.x - p2.x, z: 2 * p1.z - p2.z };
+    const p3 = waypoints[i + 2] ?? { x: 2 * p2.x - p1.x, z: 2 * p2.z - p1.z };
+    const n = Math.max(1, Math.ceil(dist(p1, p2) / 0.1));
+    for (let k = 0; k < n; k++) out.push(catmull(p0, p1, p2, p3, k / n));
+  }
+  out.push(waypoints[waypoints.length - 1]!);
+  return out;
+}

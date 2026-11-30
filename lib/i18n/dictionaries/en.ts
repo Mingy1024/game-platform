@@ -787,9 +787,9 @@ export const en: Dictionary = {
   /** 帳號與登入（紀錄卡、登入提示條、App 內建瀏覽器提示） */
   monkSoupTower: {
     title: "Monk, Soup, Pagoda",
-    summary: "Draw the route in one stroke, then hold to walk a little monk carrying hot soup. Turn too sharply and it spills; dawdle and it cools. One bowl, five floors, all the way to the top.",
+    summary: "Draw the route in one stroke, press Go, and a little monk carries hot soup along it. Turn too sharply and it spills; take the long way and it cools. One bowl, five floors, all the way to the top.",
     lead: "Draw one line and carry a hot bowl of soup safely up a five-floor pagoda.",
-    metaDescription: "Monk, Soup, Pagoda is a draw-then-walk mini game: draw a route in one stroke, then hold to make a little monk carry hot soup along it and let go to stop. Sharp turns, slopes, stairs and puddles make the soup slosh and spill, and stepping off the walkway means a fall. The longer it takes, the cooler the soup. Deliver one bowl up five floors and see how much is left and how hot it still is. Plays on phones and computers.",
+    metaDescription: "Monk, Soup, Pagoda is a draw-then-walk mini game: draw a route in one stroke, press Go, and a little monk carries hot soup along it at a steady pace. Sharp turns, slopes, puddles and moving obstacles make the soup spill, and stepping off the walkway means a fall. Every floor has a short way and a long way: the short way is risky, the long way is steady but the soup cools. Deliver one bowl up five floors and see how much is left and how hot it still is. Plays on phones and computers.",
     tags: ["5 floors a run", "One stroke"],
     chip: "5 floors · about 1 minute",
     heroAlt: "A little monk holding a bowl of hot soup in front of a five-floor wooden pagoda",
@@ -802,7 +802,7 @@ export const en: Dictionary = {
     },
     board: {
       title: "Climb",
-      subtitle: "Freshly served soup starts at 80℃ and cools 0.3℃ a second. Spill less, deliver faster, score higher.",
+      subtitle: "Freshly served soup starts at 80℃ and cools 0.6℃ a second while walking. Spill less, take a shorter route, score higher.",
       bestScore: "Best",
       bestTime: "{time} s",
       depart: "Start",
@@ -833,15 +833,15 @@ export const en: Dictionary = {
     howTo: {
       title: "How to play",
       steps: [
-        { title: "Draw one line", body: "Press at the monk's feet and drag all the way to the gold circle at the stairs. You can redraw before you set off" },
-        { title: "Hold to walk, release to stop", body: "Hold the screen to walk along the line. If the soup sloshes too much, let go and it settles down" },
-        { title: "Reach the top", body: "Sharp turns, slopes and puddles spill soup; leave the walkway and you fall. One bowl for all five floors, no refills" },
+        { title: "Draw one line", body: "Press at the monk's feet and drag to the gold circle at the stairs. Footprints mark every second of walking. You can redraw before you go" },
+        { title: "Press Go", body: "The monk walks the line at a steady pace and can't stop. Sharp turns, slopes, puddles and obstacles slosh the soup. Tap 2× to fast-forward" },
+        { title: "Short way or long way", body: "Every floor has a risky short way and a steady long way where the soup cools. Leave the walkway and you fall. One bowl, no refills" },
       ],
       keys: {
         draw: "Draw",
         drawValue: "Drag from the monk's feet",
-        walk: "Walk",
-        walkValue: "Hold screen / Space",
+        walk: "Go / Fast-forward",
+        walkValue: "Space",
         redraw: "Redraw",
         pause: "Pause",
       },
@@ -850,9 +850,9 @@ export const en: Dictionary = {
       title: "Rules and scoring",
       rows: [
         { label: "Score", value: "Soup % × 10 × temperature factor, 0–1000" },
-        { label: "Temperature", value: "Starts at 80℃, drops 0.3℃ a second; paused time doesn't count" },
+        { label: "Temperature", value: "Starts at 80℃. No cooling while drawing; drops 0.6℃ a second while walking (fast-forward doesn't change it), and 5℃ more if the eaves splash you" },
         { label: "Temperature factor", value: "1.0 at 80℃, 0.85 at 65℃, 0.7 at 50℃; below 50℃ it's cold and only 0.5" },
-        { label: "Grade", value: "S 820+, A 680+, B 480+, otherwise C" },
+        { label: "Grade", value: "S 740+, A 620+, B 450+, otherwise C" },
       ],
       bandsTitle: "How hot is it",
       note: "Falling or spilling every drop gives no score, only the floor you reached. Ties go to the shorter total time.",
@@ -861,13 +861,18 @@ export const en: Dictionary = {
       title: "FAQ",
       items: [
         { question: "What's the difference between the two modes?", answer: "The Set Tower is always the same five floors, so everyone climbs the same tower and the leaderboard compares it. Random Tower builds a new tower each time; the result shows its tower number, and friends can take on the same one from your link." },
-        { question: "Why does the soup spill?", answer: "Sharp turns, sudden starts and stops, slopes and stairs all make it slosh. Slosh too far and it spills, and spilled soup makes the floor slippery." },
-        { question: "Does the line warn me about danger?", answer: "No. The line never changes color, so you judge for yourself. You can redraw as many times as you like before you set off." },
+        { question: "Why does the soup spill?", answer: "Sharp turns, starting off, slopes and stairs, the bounce of the hanging boardwalk and the moving obstacles all make it slosh. Slosh too far and it spills, and spilled soup makes the floor slippery. The walking speed never changes, so only your route decides." },
+        { question: "Does the line warn me about danger?", answer: "No. The line never changes color, so you judge for yourself. Footprints with second marks show where the monk will be and when. You can redraw as many times as you like before you go." },
+        { question: "When do the obstacles move?", answer: "The swinging log on floor 3, the wind on floor 4 and the eave splash on floor 5 all keep a fixed rhythm, and their clock resets when you press Go. While you draw, the screen loops the first seconds after Go and the clock at the top right shows the time, so compare it with the seconds on your footprints." },
         { question: "Are leaderboard scores checked?", answer: "The server only checks that the score and time are in a sensible range. It doesn't recompute or replay routes, same as the other games on the site." },
         { question: "Can I pause?", answer: "Yes. Use the pause button at the top right or Esc. Switching tabs pauses automatically, and the soup doesn't cool while paused." },
+        { question: "Where did my old records go?", answer: "Version 2 on 2026-11-30 changed the rules and scoring, so version 1 records and the leaderboard were cleared and everyone starts fresh." },
       ],
       changelog: "Changelog",
-      changelogItems: [{ date: "2026-11-28", note: "v0.1.0 first release." }],
+      changelogItems: [
+        { date: "2026-11-30", note: "v0.2.0 the monk now walks on his own after you press Go, with fast-forward; new floors with short and long ways; a swinging log, wind and eave splashes; soup only cools while walking; new grade thresholds; old records cleared." },
+        { date: "2026-11-28", note: "v0.1.0 first release." },
+      ],
     },
     bands: {
       hot: "Piping hot",
@@ -881,6 +886,8 @@ export const en: Dictionary = {
       soupAria: "Soup {soup}%",
       tempAria: "Temperature {temp}℃",
       spill: "−{amount}",
+      clockUnit: "s",
+      clockAria: "Obstacle clock: {time} s after Go",
     },
     draw: {
       start: "Start drawing at the monk's feet",
@@ -888,8 +895,10 @@ export const en: Dictionary = {
       missStart: "Start at the monk's feet",
       missGoal: "Didn't reach the stairs",
       redraw: "Redraw",
-      hold: "Hold to walk",
-      holdHint: "Hold anywhere on the screen to walk",
+      depart: "Go",
+      fast: "2×",
+      fastAria: "Fast-forward 2×",
+      blocked: "The route can't go through walls or pillars",
     },
     pause: {
       status: "Floor {floor} · Soup {soup}% · {temp}℃",
@@ -922,8 +931,8 @@ export const en: Dictionary = {
       loading: "Getting the pagoda ready…",
       drawKey: "Draw",
       drawValue: "Drag with left mouse button",
-      walkKey: "Walk",
-      walkValue: "Hold Space or mouse",
+      walkKey: "Go / Fast-forward",
+      walkValue: "Space",
       redrawKey: "Redraw",
       pauseKey: "Pause",
     },
@@ -942,6 +951,7 @@ export const en: Dictionary = {
     shared: {
       banner: "Your friend carried the soup to the top for {score} points. Your turn!",
       challenge: "Try the same tower",
+      legacy: "This score is from the old version",
     },
   },
   account: {

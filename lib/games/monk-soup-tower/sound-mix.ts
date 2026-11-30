@@ -25,6 +25,11 @@ export const SOUND_FILES = [
   "score-tick.mp3",
   "new-record.mp3",
   "ui-click.mp3",
+  // 第 2 版的機關音效（M2）
+  "bell-swing.mp3",
+  "bell-hit.mp3",
+  "wind-gust.mp3",
+  "eave-spray.mp3",
 ] as const;
 
 export type SoundFile = (typeof SOUND_FILES)[number];
@@ -49,7 +54,19 @@ export const SOUND_GAIN: Record<SoundFile, number> = {
   "score-tick.mp3": 0.3,
   "new-record.mp3": 0.7,
   "ui-click.mp3": 0.55,
+  "bell-swing.mp3": 0.45,
+  "bell-hit.mp3": 0.75,
+  "wind-gust.mp3": 0.5,
+  "eave-spray.mp3": 0.5,
 };
+
+/** 畫線時機關在動也會出聲，音量是走路時的 30%（M6） */
+export const DRAW_MECH_GAIN = 0.3;
+
+/** 快轉時同一個聲音至少隔多久才再播（秒）：腳步聲跟著加快但不疊在一起（M6） */
+export const FAST_MIN_GAP = 0.16;
+/** 快轉時腳步聲的播放速度 */
+export const FAST_RATE = 1.25;
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
@@ -69,6 +86,8 @@ export function soundFor(event: SessionEvent): OneShot | null {
       return event.slip ? "step-slip.mp3" : "step-wood.mp3";
     case "spill":
       return "spill.mp3";
+    case "hit":
+      return "bell-hit.mp3";
     case "fall":
       return "fall.mp3";
     case "cold":

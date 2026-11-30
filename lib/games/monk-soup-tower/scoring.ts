@@ -1,14 +1,15 @@
 import { SCORE, TEMP } from "./config";
 
 /**
- * 計分（C 組）。湯量用千分比（permille，0～1000）保存，畫面顯示時四捨五入成 %。
+ * 計分（C 組，第 2 版）。湯量用千分比（permille，0～1000）保存，畫面顯示時四捨五入成 %。
+ * 溫度只在走路時降（每秒 0.6℃，用模擬時間；畫線、過層、暫停都不降），被屋簷噴到另外降 5℃（C1、B22）。
  * 得分 = round(湯量% × 10 × 溫度係數) = round(湯量千分比 × 溫度係數)，0～1000（C4）。
  */
 export type Grade = "S" | "A" | "B" | "C";
 export type TempBand = "hot" | "veryWarm" | "warm" | "cold";
 
-/** 經過 ms 毫秒後的溫度（C1）。不會低於 0℃ */
-export const temperatureAt = (ms: number): number => Math.max(0, TEMP.start - (TEMP.perSecond * ms) / 1000);
+/** 走了 walkMs 毫秒（模擬時間）、被噴到降了 chill 度之後的溫度（C1）。不會低於 0℃ */
+export const temperatureAfter = (walkMs: number, chill = 0): number => Math.max(0, TEMP.start - (TEMP.perSecond * walkMs) / 1000 - chill);
 
 /** 溫度分段（C2）：70 以上熱騰騰、60～70 還很熱、50～60 溫溫的、低於 50 涼掉了；邊界屬於較熱的一段 */
 export function tempBand(celsius: number): TempBand {
@@ -25,13 +26,19 @@ export function tempFactor(celsius: number): number {
   return 0.7 + (0.3 * (t - TEMP.cold)) / (TEMP.start - TEMP.cold);
 }
 
-/** 得分（C4）。soupPermille：剩下的湯（千分比）；ms：總時間 */
-export function scoreOf(soupPermille: number, ms: number): number {
+/**
+ * 顯示用的溫度（1 位小數，無條件捨去）。不能四捨五入：49.97℃ 已經「涼掉了」，顯示成 50℃ 會和分段矛盾。
+ * 結算與成績代碼都用這個值算分，分享連結才能從代碼裡的溫度算回同樣的分數（J3）。
+ */
+export const displayTemp = (celsius: number): number => Math.floor(Math.max(0, celsius) * 10 + 1e-6) / 10;
+
+/** 得分（C4）。soupPermille：剩下的湯（千分比）；celsius：送到時的溫度（用 displayTemp 之後的值） */
+export function scoreOf(soupPermille: number, celsius: number): number {
   const soup = Math.max(0, Math.min(1000, soupPermille));
-  return Math.max(0, Math.min(SCORE.max, Math.round(soup * tempFactor(temperatureAt(ms)))));
+  return Math.max(0, Math.min(SCORE.max, Math.round(soup * tempFactor(celsius) + 1e-9)));
 }
 
-/** 評級（C5）：S ≥ 820、A ≥ 680、B ≥ 480、其餘 C */
+/** 評級（C5）：S ≥ 740、A ≥ 620、B ≥ 450、其餘 C */
 export function gradeOf(score: number): Grade {
   if (score >= SCORE.grades.S) return "S";
   if (score >= SCORE.grades.A) return "A";
@@ -42,12 +49,6 @@ export function gradeOf(score: number): Grade {
 /** 兩筆成績誰比較好（C7）：分數高的較好；同分時間短的較好。a 比 b 好回傳負數 */
 export const compareRuns = (a: { score: number; timeMs: number }, b: { score: number; timeMs: number }): number =>
   b.score - a.score || a.timeMs - b.timeMs;
-
-/**
- * 顯示用的溫度（1 位小數，無條件捨去）。不能四捨五入：49.97℃ 已經「涼掉了」，顯示成 50℃ 會和分段矛盾（Codex 審查第 2 輪）。
- * 整數顯示一律用 Math.floor，分段的門檻都是整數，捨去後一定還在同一段。
- */
-export const displayTemp = (ms: number): number => Math.floor(temperatureAt(ms) * 10 + 1e-9) / 10;
 
 /** 顯示用的湯量 %（四捨五入到整數） */
 export const soupPercent = (permille: number): number => Math.round(Math.max(0, permille) / 10);

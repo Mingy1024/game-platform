@@ -10,12 +10,12 @@ import { dedupeBests, isAcceptable, overlay, parseAccountRecords, parseSyncBody,
 import { SCOPES, isScope, parseMine, parseTop, periodOf } from "../leaderboard";
 import { localBest } from "../leaderboard-client";
 import { gameMetadata, sharedBanner, sharedMetadata } from "../meta";
-import { applyRun, emptyRecords, loadRecords, mergeLocal, mergeRecords, parseRecords, saveRun, SUMMIT_FLOOR, type Store } from "../records";
+import { applyRun, emptyRecords, LEGACY_KEY, loadRecords, mergeLocal, mergeRecords, parseRecords, RECORDS_KEY, saveRun, SUMMIT_FLOOR, type Store } from "../records";
 import { scoreOf } from "../scoring";
 import { shareable } from "../config";
-import { decodeRun, encodeRun } from "../share-code";
+import { decodeRun, encodeLegacyRun, encodeRun } from "../share-code";
 import { AUDIO_READY, SOUND_FILES, sloshGain, soundFor, tickTimes } from "../sound-mix";
-import { addToInbox, dropForeignInflight, loadPending, markInflight, parsePending, prune, readInbox, removeConfirmed, removeInbox, resetPending, runEntries, savePending, withBests } from "../sync-state";
+import { addToInbox, dropForeignInflight, LEGACY_INBOX_PREFIX, LEGACY_PENDING_KEY, loadPending, markInflight, parsePending, prune, readInbox, removeConfirmed, removeInbox, resetPending, runEntries, savePending, withBests } from "../sync-state";
 
 const DAY = 86_400_000;
 const NOW = Date.UTC(2026, 10, 28, 4);
@@ -78,9 +78,13 @@ describe("J1 J2 本機紀錄", () => {
 
 describe("P4 P5 帳號紀錄的檢查", () => {
   const entry = (over: Partial<BestEntry> = {}): BestEntry => ({ mode: "fixed", score: 800, timeMs: 40_000, achievedAt: NOW, ...over });
-  const body = (bests: unknown[]) => ({ syncId: "abcdefgh12", playerId: "p1", bests });
+  const body = (bests: unknown[]) => ({ rules: 2, syncId: "abcdefgh12", playerId: "p1", bests });
   it("P5 格式或範圍不對整批拒絕：mode 只能 fixed、random；分數 0～1000 整數；時間 1 秒～30 分鐘", () => {
     expect(parseSyncBody(body([entry()]), NOW)?.bests).toHaveLength(1);
+    // P12 第 1 版的前端不帶規則版本（或帶錯）：整批拒絕
+    const { rules: _rules, ...old } = body([entry()]);
+    expect(parseSyncBody(old, NOW)).toBeNull();
+    expect(parseSyncBody({ ...body([entry()]), rules: 1 }, NOW)).toBeNull();
     for (const bad of [{ mode: "daily" }, { score: 1001 }, { score: 1.5 }, { timeMs: 999 }, { timeMs: 30 * 60_000 + 1 }, { extra: 1 }]) {
       expect(parseSyncBody(body([entry(), { ...entry(), ...bad }]), NOW), JSON.stringify(bad)).toBeNull();
     }
@@ -111,7 +115,7 @@ describe("P8 待上傳的狀態（冪等的取最佳）", () => {
     expect(savePending(store, state)).toBe(true);
     removeInbox(store, inbox.keys);
     expect(readInbox(store).keys).toHaveLength(0);
-    expect(parsePending(store.getItem("game-station:monk-soup-tower:pending:v1"))?.bests).toHaveLength(1);
+    expect(parsePending(store.getItem("game-station:monk-soup-tower:pending:v2"))?.bests).toHaveLength(1);
     resetPending(store);
   });
   it("送出成功只移除不比送出那筆好的（送出期間新增的更好的留著）", () => {
@@ -140,7 +144,7 @@ describe("同步強化（docs/plans/sync-hardening.md）", () => {
     // 存進瀏覽器、讀得回來
     const store = memory();
     savePending(store, sent);
-    expect(parsePending(store.getItem("game-station:monk-soup-tower:pending:v1"))?.inflight).toEqual(sent.inflight);
+    expect(parsePending(store.getItem("game-station:monk-soup-tower:pending:v2"))?.inflight).toEqual(sent.inflight);
     resetPending(store);
     // 同一個 owner 之前沒確認的一起算
     expect(markInflight(sent, "A", [e(850)]).inflight?.bests).toEqual([e(850), e(300, "random")]);
@@ -152,37 +156,68 @@ describe("同步強化（docs/plans/sync-hardening.md）", () => {
   });
 });
 
-describe("J3 成績代碼", () => {
-  it("編碼後解碼；得分由湯量與時間算出；隨機模式帶塔號", () => {
-    const shared = { mode: "random" as const, seed: 4321, soup: 960, timeMs: 40_000, score: scoreOf(960, 40_000), newRecord: true };
-    const decoded = decodeRun(encodeRun(shared))!;
-    expect(decoded).toMatchObject({ ...shared, score: 845, grade: "S", temp: 68, band: "veryWarm" });
-    const fixed = decodeRun(encodeRun({ mode: "fixed", seed: null, soup: 1000, timeMs: 30_000, score: scoreOf(1000, 30_000), newRecord: false }))!;
-    expect(fixed.seed).toBeNull();
+describe("J3 J8 成績代碼", () => {
+  it("J3 編碼後解碼：規則版本、模式、塔號、湯量、溫度、時間、得分；得分由湯量與溫度算出", () => {
+    const shared = { mode: "random" as const, seed: 4321, soup: 960, temp: 68, timeMs: 40_000, score: scoreOf(960, 68), newRecord: true };
+    const code = encodeRun(shared);
+    expect(Buffer.from(code.replace(/-/g, "+").replace(/_/g, "/"), "base64")[0]).toBe(2);
+    expect(decodeRun(code)).toMatchObject({ ...shared, score: 845, grade: "S", band: "veryWarm", legacy: false });
+    const fixed = decodeRun(encodeRun({ mode: "fixed", seed: null, soup: 1000, temp: 59.5, timeMs: 30_000, score: scoreOf(1000, 59.5), newRecord: false }))!;
+    expect(fixed).toMatchObject({ seed: null, temp: 59.5, score: 795 });
   });
   it("J3 P5 能上傳、能分享的時間範圍和伺服器一致：1 秒～30 分鐘（超過的照常結算，但不送、不分享）", () => {
     expect([shareable(999), shareable(1000), shareable(30 * 60_000), shareable(30 * 60_000 + 1)]).toEqual([false, true, true, false]);
-    const tooLong = { mode: "fixed" as const, seed: null, soup: 500, timeMs: 30 * 60_000 + 1, score: scoreOf(500, 30 * 60_000 + 1), newRecord: false };
+    const tooLong = { mode: "fixed" as const, seed: null, soup: 500, temp: 60, timeMs: 30 * 60_000 + 1, score: scoreOf(500, 60), newRecord: false };
     expect(decodeRun(encodeRun(tooLong))).toBeNull();
-    expect(parseSyncBody({ syncId: "abcdefgh12", playerId: "p", bests: [{ mode: "fixed", score: 250, timeMs: 30 * 60_000 + 1, achievedAt: NOW }] }, NOW)).toBeNull();
+    expect(parseSyncBody({ rules: 2, syncId: "abcdefgh12", playerId: "p", bests: [{ mode: "fixed", score: 250, timeMs: 30 * 60_000 + 1, achievedAt: NOW }] }, NOW)).toBeNull();
   });
-
-  it("分數對不上、被改過、格式不對都回傳 null，不丟錯誤", () => {
-    const good = encodeRun({ mode: "fixed", seed: null, soup: 900, timeMs: 50_000, score: 765, newRecord: false });
-    expect(decodeRun(good)?.score).toBe(765);
-    expect(decodeRun(encodeRun({ mode: "fixed", seed: null, soup: 900, timeMs: 50_000, score: 999, newRecord: false }))).toBeNull();
-    expect(decodeRun(encodeRun({ mode: "random", seed: 0, soup: 900, timeMs: 50_000, score: 765, newRecord: false }))).toBeNull();
-    expect(decodeRun(encodeRun({ mode: "fixed", seed: null, soup: 900, timeMs: 10, score: scoreOf(900, 10), newRecord: false }))).toBeNull();
+  it("J3 分數對不上、被改過、格式不對都回傳 null，不丟錯誤；溫度編碼最多 80℃", () => {
+    const run = { mode: "fixed" as const, seed: null, soup: 900, temp: 58.4, timeMs: 50_000, score: scoreOf(900, 58.4), newRecord: false };
+    const good = encodeRun(run);
+    expect(decodeRun(good)?.score).toBe(706);
+    expect(decodeRun(encodeRun({ ...run, score: 999 }))).toBeNull();
+    expect(decodeRun(encodeRun({ ...run, temp: 81, score: scoreOf(900, 80) }))?.temp).toBe(80);
+    expect(decodeRun(encodeRun({ ...run, mode: "random", seed: 0 }))).toBeNull();
+    expect(decodeRun(encodeRun({ ...run, timeMs: 10 }))).toBeNull();
     expect(decodeRun(`${good.slice(0, -2)}AA`)).toBeNull();
     expect(decodeRun("not-a-code")).toBeNull();
     expect(decodeRun("")).toBeNull();
+  });
+  it("J8 第 1 版的成績代碼照樣解得開，標成舊版（評級用第 1 版的門檻）", () => {
+    // 第 1 版：湯 960、40 秒 → 68℃、845 分 S
+    const code = encodeLegacyRun({ mode: "random", seed: 4321, soup: 960, timeMs: 40_000, score: 845, newRecord: false });
+    expect(decodeRun(code)).toMatchObject({ legacy: true, score: 845, grade: "S", temp: 68, seed: 4321 });
+    expect(decodeRun(encodeLegacyRun({ mode: "fixed", seed: null, soup: 960, timeMs: 40_000, score: 846, newRecord: false }))).toBeNull();
+  });
+});
+
+describe("J1 P12 第 1 版的本機資料", () => {
+  it("J1 讀本機紀錄時刪掉第 1 版的鍵，新紀錄存在第 2 版的鍵", () => {
+    const store = memory();
+    store.setItem(LEGACY_KEY, JSON.stringify({ fixed: { score: 900, timeMs: 1 }, random: null, floors: { fixed: 6, random: null } }));
+    expect(loadRecords(store)).toEqual(emptyRecords());
+    expect(store.getItem(LEGACY_KEY)).toBeNull();
+    expect(RECORDS_KEY).toBe("game-station:monk-soup-tower:v2");
+  });
+  it("P12 待上傳佇列裡第 1 版的紀錄（舊 pending 與舊 inbox）收走時刪掉、不送", () => {
+    const store = memory();
+    store.setItem(LEGACY_PENDING_KEY, JSON.stringify({ guestSyncId: "guestsync01", bests: [{ mode: "fixed", score: 900, timeMs: 40_000, achievedAt: NOW }] }));
+    store.setItem(`${LEGACY_INBOX_PREFIX}old1`, JSON.stringify([{ mode: "fixed", score: 950, timeMs: 40_000, achievedAt: NOW }]));
+    addToInbox(store, runEntries({ mode: "fixed", score: 700, timeMs: 40_000 }, NOW), "new1");
+    const inbox = readInbox(store);
+    expect(inbox.batch).toEqual([{ mode: "fixed", score: 700, timeMs: 40_000, achievedAt: NOW }]);
+    removeInbox(store, inbox.keys);
+    expect(store.getItem(LEGACY_PENDING_KEY)).toBeNull();
+    expect(store.getItem(`${LEGACY_INBOX_PREFIX}old1`)).toBeNull();
+    resetPending(store);
   });
 });
 
 describe("M 音效混音", () => {
   it("M2 事件對應音效；湯晃聲隨 |θ| 變大；跑分音 1.2 秒內播完", () => {
     expect(new Set(SOUND_FILES).size).toBe(SOUND_FILES.length);
-    expect(SOUND_FILES).toHaveLength(13);
+    expect(SOUND_FILES).toHaveLength(17);
+    expect(soundFor({ type: "hit", x: 0, z: 0, dx: 1, dz: 0, lost: 120 })).toBe("bell-hit.mp3");
     expect(soundFor({ type: "step", slip: false, x: 0, z: 0 })).toBe("step-wood.mp3");
     expect(soundFor({ type: "step", slip: true, x: 0, z: 0 })).toBe("step-slip.mp3");
     expect(soundFor({ type: "spill", x: 0, z: 0, dx: 1, dz: 0 })).toBe("spill.mp3");
@@ -288,6 +323,18 @@ describe("T 排行榜（SQL）", () => {
     expect(sql).toContain('ON DELETE CASCADE');
     expect(sql).toContain('("mode", "score" DESC, "time_ms")');
   });
+  it("L4 migration 0009 只清空 monk_soup_tower_bests 的資料，不改表結構、不動其他表", () => {
+    const sql = readFileSync(join(process.cwd(), "migrations/0009_clear_monk_soup_tower_bests.sql"), "utf8");
+    const statements = sql
+      .split("\n")
+      .filter((line) => !line.trim().startsWith("--") && line.trim() !== "")
+      .join("\n")
+      .trim();
+    expect(statements).toBe('DELETE FROM "monk_soup_tower_bests";');
+    // 套用全部 migration 之後表還在、欄位不變
+    const columns = (raw.prepare("PRAGMA table_info(monk_soup_tower_bests)").all() as { name: string }[]).map((c) => c.name);
+    expect(columns).toEqual(["player_id", "mode", "score", "time_ms", "achieved_at"]);
+  });
 });
 
 describe("K SEO 與文字", () => {
@@ -298,7 +345,7 @@ describe("K SEO 與文字", () => {
       expect(meta.description).toBe(dictionaries[locale].monkSoupTower.metaDescription);
       expect(meta.canonical).toContain("/games/monk-soup-tower");
     }
-    const code = encodeRun({ mode: "fixed", seed: null, soup: 960, timeMs: 40_000, score: 845, newRecord: false });
+    const code = encodeRun({ mode: "fixed", seed: null, soup: 960, temp: 68, timeMs: 40_000, score: 845, newRecord: false });
     const shared = sharedMetadata("en", "monk-soup-tower", code);
     expect(shared.noindex).toBe(true);
     expect(JSON.stringify(shared.openGraph)).toContain(`/en/games/monk-soup-tower/r/${code}/card`);

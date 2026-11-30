@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { CLOCK_SKEW_MS, MAX_SYNC_BODY_BYTES } from "../precise-stop/account-records";
-import { LIMITS, SCORE } from "./config";
+import { LIMITS, RULES_VERSION, SCORE } from "./config";
 import { compareRuns } from "./scoring";
 import type { Mode } from "./tower";
 import type { AccountRecords, Best } from "./types";
@@ -21,7 +21,7 @@ export type BestEntry = { mode: Mode; score: number; timeMs: number; achievedAt:
  * null 表示還沒有身分、請建立訪客。syncId 只用在建立訪客：同一個 syncId 找回同一個訪客（T8）。
  * consent：歐盟地區的人按了「上榜」（T10）。
  */
-export type SyncBody = { syncId: string; playerId: string | null; bests: BestEntry[]; consent?: true };
+export type SyncBody = { rules: typeof RULES_VERSION; syncId: string; playerId: string | null; bests: BestEntry[]; consent?: true };
 
 const best = z.strictObject({
   mode: z.enum(["fixed", "random"]),
@@ -29,7 +29,9 @@ const best = z.strictObject({
   timeMs: z.number().int().min(LIMITS.minTimeMs).max(LIMITS.maxTimeMs),
   achievedAt: z.number().int().min(0),
 });
+/** rules：規則版本。第 1 版的前端（還開著的舊分頁）不帶這個欄位，整批 400、不寫入（P12） */
 const syncSchema = z.strictObject({
+  rules: z.literal(RULES_VERSION),
   syncId: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/),
   playerId: z.string().min(1).max(64).nullable(),
   bests: z.array(best).max(MAX_SYNC_BESTS),

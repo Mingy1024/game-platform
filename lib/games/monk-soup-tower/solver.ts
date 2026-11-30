@@ -1,16 +1,18 @@
-import { DRAW, TOWER } from "./config";
+import { TOWER } from "./config";
 import { walkable, type Layout, type Vec2 } from "./layouts";
+import { routeLine } from "./path";
 
 /**
  * 在版型上找一條「寬度夠的路」（D5、D6）與自動駕駛用的路線。
  * 把地面切成 0.05 單位的格子，算每一格到最近的「不能走」的距離（離邊多遠），
- * 只允許走在離邊至少 0.42 的格子上（等於一條寬 0.85 的路），用 Dijkstra 找起點到樓梯口、
+ * 只允許走在離邊至少 0.54 的格子上（等於一條寬 1.1 的路），用 Dijkstra 找起點到樓梯口、
  * 而且偏好走在路中間的路線。找不到就代表這個版型沒有寬度夠的路。
  */
 const CELL = 0.05;
-const EXTENT = TOWER.rim + 0.6;
+/** 格子的範圍：塔外的木棧、迴旋樓梯也要算進來 */
+const EXTENT = TOWER.rim + 3.4;
 const SIZE = Math.round((EXTENT * 2) / CELL) + 1;
-/** 路線要離邊多遠（半寬，比 0.85/2 少一點點，容許格子誤差） */
+/** 路線要離邊多遠（半寬，比 1.1/2 少一點點，容許格子誤差） */
 export const CLEARANCE = TOWER.minWidth / 2 - 0.01;
 
 const toCell = (v: number) => Math.round((v + EXTENT) / CELL);
@@ -175,15 +177,8 @@ export function findRoute(layout: Layout, grid: Grid = clearanceGrid(layout)): V
 }
 
 /**
- * 自動駕駛與測試用的「標準畫法」：找到的路線每隔幾格取一點，起點改成和尚的位置、終點改成樓梯口中心。
- * 這就是玩家用手指畫一條漂亮的線會得到的原始點。
+ * 自動駕駛與測試用的「標準畫法」：版型裡的近路或遠路，平滑成玩家用手指畫一條漂亮的線會得到的原始點。
  */
-export function idealLine(layout: Layout): Vec2[] | null {
-  const route = findRoute(layout);
-  if (!route) return null;
-  const every = Math.max(1, Math.round(DRAW.resample / CELL / 2));
-  const points = route.filter((_, i) => i % every === 0);
-  points[0] = { ...layout.start };
-  points.push({ ...layout.goal });
-  return points;
+export function idealLine(layout: Layout, route: "near" | "far" = "near"): Vec2[] {
+  return routeLine(layout.routes[route]);
 }

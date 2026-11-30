@@ -1,22 +1,23 @@
 import * as THREE from "three";
-import { drawCamera, walkCamera, type CameraPose } from "@/lib/games/monk-soup-tower/camera";
-import { CAMERA, DECAL, ENDING, FX, QUALITY, TEMP, TOWER } from "@/lib/games/monk-soup-tower/config";
-import { groundAt, type Layout, type Vec2 } from "@/lib/games/monk-soup-tower/layouts";
+import { blocksView, drawCamera, followFactor, outwardOf, walkCamera, type CameraPose } from "@/lib/games/monk-soup-tower/camera";
+import { CAMERA, DECAL, ENDING, FADE, FX, MECH, QUALITY, TEMP, TICKS, TOWER, WALK } from "@/lib/games/monk-soup-tower/config";
+import { groundAt, hammerAngle, sprayOn, sprayWet, windOn, type Layout, type Vec2 } from "@/lib/games/monk-soup-tower/layouts";
 import { sampleAt, type Path } from "@/lib/games/monk-soup-tower/path";
-import type { MonkSession, SessionEvent } from "@/lib/games/monk-soup-tower/session";
-import { monkPose } from "@/lib/games/monk-soup-tower/sim";
+import type { MonkSession, Phase, SessionEvent } from "@/lib/games/monk-soup-tower/session";
+import { distanceAt, monkPose } from "@/lib/games/monk-soup-tower/sim";
 import { SKY, buildMonk, buildTower, disposeTree, goalRing, puddleMesh, soupDecal, type MonkModel, type TowerModel } from "./tower-model";
 
 /**
- * 和尚端湯上塔的 3D 場景（three.js）。場景是遊戲的時鐘：每一格呼叫 session.update，
- * 再依 session 的狀態擺和尚、鏡頭、路線、湯漬。判定都在 lib/games/monk-soup-tower（純邏輯），這裡只負責畫出來。
+ * 和尚端湯上塔的 3D 場景（three.js，第 2 版）。場景是遊戲的時鐘：每一格呼叫 session.update，
+ * 再依 session 的狀態擺和尚、鏡頭、路線、腳印、機關、湯漬。判定都在 lib/games/monk-soup-tower（純邏輯），這裡只負責畫出來。
  *
  * 鏡頭（F4、F5、G1、G5）：
- * - 畫線（draw、ready）：塔外右前方高處往下看（翻轉的版型從左前方）
- * - 按住走（walk）：0.4 秒滑到和尚肩後，之後跟著走
+ * - 畫線（draw、ready）：整層近俯視（俯角 70°、垂直視角 36°、水平放進 11.5 單位）
+ * - 出發後（walk）：0.7 秒移到塔外斜上方跟拍（仰角 52°、距離 12），之後用每秒 4 的指數平滑跟著和尚
  * - 開始一層（intro）：從下一層繞塔螺旋上升 1.6 秒
  * - 送達塔頂（summit）：拉到塔外，鐘晃、塔剎發光
- * 減少動態效果時鏡頭直接切換、沒有湯滴與慢動作（G6），湯面照樣晃（是遊戲資訊）。
+ * 走路時擋在鏡頭和和尚之間的柱子 0.1 秒內淡到 25%（F6）。
+ * 減少動態效果時鏡頭直接切換、沒有湯滴與慢動作（G6）；湯面與機關照樣動（是遊戲資訊）。
  */
 export type SceneStats = {
   calls: number;
@@ -26,7 +27,16 @@ export type SceneStats = {
   drops: number;
   maxDrops: number;
   decals: number;
+  /** 畫面上的腳印秒數標籤數（B24） */
+  ticks: number;
+  /** 現在淡掉的柱子數（F6） */
+  faded: number;
+  /** 鏡頭的位置與看的點（測試 F4、F5 用） */
+  camera: { pos: [number, number, number]; fov: number };
 };
+
+/** 機關的音效：bell-swing（鐘槌擺過中間）、wind-gust（開始吹）、eave-spray（開始噴） */
+export type MechSound = "bell-swing" | "wind-gust" | "eave-spray";
 
 export type SceneHandle = {
   destroy(): void;
@@ -46,6 +56,8 @@ export type SceneOptions = {
   session: () => MonkSession;
   reducedMotion: boolean;
   onEvents(events: SessionEvent[]): void;
+  /** 機關的聲音；drawing：畫線時的預演（音量 30%，M6） */
+  onMech(name: MechSound, drawing: boolean): void;
   onFrame(): void;
   onReady(): void;
   onError(): void;
@@ -56,6 +68,7 @@ const ease = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 
 type Drop = { mesh: THREE.Mesh; vx: number; vy: number; vz: number; life: number };
 type Decal = { group: THREE.Group; steamMat: THREE.MeshBasicMaterial; born: number };
+type Pose = { pos: THREE.Vector3; target: THREE.Vector3; fov: number };
 
 export function createScene(options: SceneOptions): SceneHandle {
   const { parent } = options;
@@ -73,7 +86,7 @@ export function createScene(options: SceneOptions): SceneHandle {
       setDraft() {},
       setReducedMotion() {},
       project: () => ({ x: 0, y: 0 }),
-      stats: { calls: 0, triangles: 0, shadows: false, pixelRatio: 1, drops: 0, maxDrops: 0, decals: 0 },
+      stats: { calls: 0, triangles: 0, shadows: false, pixelRatio: 1, drops: 0, maxDrops: 0, decals: 0, ticks: 0, faded: 0, camera: { pos: [0, 0, 0], fov: 0 } },
     };
   }
   let pixelRatio = Math.min(window.devicePixelRatio || 1, QUALITY.maxPixelRatio);
@@ -87,17 +100,17 @@ export function createScene(options: SceneOptions): SceneHandle {
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(SKY);
-  scene.fog = new THREE.FogExp2(SKY, 0.028);
-  const camera = new THREE.PerspectiveCamera(39, 1, 0.1, 300);
+  scene.fog = new THREE.FogExp2(SKY, 0.016);
+  const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 300);
   scene.add(new THREE.HemisphereLight(0xf3f7ef, 0x6d7d62, 1.15));
   const sun = new THREE.DirectionalLight(0xfff1d6, 2.1);
   sun.castShadow = true;
   sun.shadow.mapSize.set(QUALITY.shadowMapSize, QUALITY.shadowMapSize);
   sun.shadow.bias = -0.0008;
   sun.shadow.normalBias = 0.03;
-  Object.assign(sun.shadow.camera, { left: -8, right: 8, top: 8, bottom: -8, near: 1, far: 80 });
+  Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, near: 1, far: 80 });
   sun.position.set(-5.5, 16, 10);
-  sun.target.position.set(1.5, 0, 1);
+  sun.target.position.set(0.5, 0, 0.5);
   scene.add(sun, sun.target);
 
   const monk: MonkModel = buildMonk(true);
@@ -132,13 +145,13 @@ export function createScene(options: SceneOptions): SceneHandle {
     decalCount = 0;
     builtFor = { tower: session.tower, index: session.index };
     clearRibbons();
+    clearTicks();
     pathBuilt = null;
-    const sign = layout.flipped ? -1 : 1;
-    sun.position.set(-5.5 * sign, 16, 10);
-    sun.target.position.set(1.5 * sign, 0, 1);
+    ticksFor = null;
+    mechLast = null;
   }
 
-  // ---- 路線：朱紅毛筆筆觸，起筆略粗、收筆漸細；走過的部分變淡（F12） ----
+  // ---- 路線：朱紅毛筆筆觸，起筆略粗、收筆漸細；走過的部分變淡（F13） ----
   const inkMat = new THREE.MeshBasicMaterial({ color: INK, fog: false, transparent: true, opacity: 1, depthWrite: false, side: THREE.DoubleSide });
   const inkDone = new THREE.MeshBasicMaterial({ color: INK, fog: false, transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide });
   const haloMat = new THREE.MeshBasicMaterial({ color: 0xfff6e8, fog: false, transparent: true, opacity: 0.4, depthWrite: false, side: THREE.DoubleSide });
@@ -206,6 +219,72 @@ export function createScene(options: SceneOptions): SceneHandle {
     doneAt = walked;
   }
 
+  // ---- 腳印與秒數（B24）：畫好線後每走 1 秒一對小腳印＋秒數標籤，標籤在線外側；出發後收掉 ----
+  const footMat = new THREE.MeshBasicMaterial({ color: 0x23302d, fog: false, transparent: true, opacity: 0.85, depthWrite: false });
+  const footGeo = new THREE.CircleGeometry(1, 12).rotateX(-Math.PI / 2);
+  const tickGroup = new THREE.Group();
+  scene.add(tickGroup);
+  const labelTextures = new Map<number, THREE.CanvasTexture>();
+  let ticksFor: Path | null = null;
+  let tickCount = 0;
+  function labelTexture(n: number) {
+    const cached = labelTextures.get(n);
+    if (cached) return cached;
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 64;
+    const g = canvas.getContext("2d")!;
+    g.fillStyle = "rgba(244,247,245,0.94)";
+    g.beginPath();
+    g.arc(32, 32, 28, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = "#23302d";
+    g.font = "900 36px Nunito, system-ui, sans-serif";
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    g.fillText(String(n), 32, 35);
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    labelTextures.set(n, texture);
+    return texture;
+  }
+  function clearTicks() {
+    for (const child of tickGroup.children) if (child instanceof THREE.Sprite) child.material.dispose();
+    tickGroup.clear();
+    tickCount = 0;
+  }
+  function buildTicks(path: Path) {
+    clearTicks();
+    ticksFor = path;
+    for (let n = 1; ; n++) {
+      const s = distanceAt(n);
+      if (s > path.length - 0.2) break;
+      const p = sampleAt(path, s);
+      const y = groundAt(layout, p).height;
+      const h = Math.atan2(p.tx, p.tz);
+      for (const side of [-1, 1]) {
+        const foot = new THREE.Mesh(footGeo, footMat);
+        foot.rotation.y = h;
+        foot.scale.set(0.055, 1, 0.09);
+        foot.position.set(p.x + p.tz * 0.07 * side, y + 0.04, p.z - p.tx * 0.07 * side);
+        foot.renderOrder = 4;
+        tickGroup.add(foot);
+      }
+      // 標籤放在線的外側（離塔心遠的那一邊）；在塔中央附近放左手邊
+      let nx = -p.tz;
+      let nz = p.tx;
+      if (Math.hypot(p.x, p.z) > 1.2 && nx * p.x + nz * p.z < 0) {
+        nx = -nx;
+        nz = -nz;
+      }
+      const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: labelTexture(n), fog: false, depthWrite: false, depthTest: false }));
+      sprite.position.set(p.x + nx * TICKS.labelOffset, y + 0.25, p.z + nz * TICKS.labelOffset);
+      sprite.scale.setScalar(0.42);
+      sprite.renderOrder = 6;
+      tickGroup.add(sprite);
+      tickCount += 1;
+    }
+  }
+
   // 畫線中的預覽與筆尖（E1）
   let draft: Vec2[] | null = null;
   let draftDirty = false;
@@ -213,7 +292,7 @@ export function createScene(options: SceneOptions): SceneHandle {
     new THREE.RingGeometry(0.1, 0.16, 24).rotateX(-Math.PI / 2),
     new THREE.MeshBasicMaterial({ color: 0x23302d, fog: false, transparent: true, opacity: 0.85, depthWrite: false }),
   );
-  tip.renderOrder = 5;
+  tip.renderOrder = 7;
   tip.visible = false;
   scene.add(tip);
 
@@ -234,14 +313,14 @@ export function createScene(options: SceneOptions): SceneHandle {
   const dropGeo = new THREE.SphereGeometry(0.05, 8, 6);
   const drops: Drop[] = [];
   let maxDrops = 0;
-  function spawnDrops(dx: number, dz: number) {
+  function spawnDrops(dx: number, dz: number, count = 6) {
     if (reduced) return;
     const origin = new THREE.Vector3();
     monk.bowl.getWorldPosition(origin);
-    for (let i = 0; i < 6 && drops.length < FX.maxDrops; i++) {
+    for (let i = 0; i < count && drops.length < FX.maxDrops; i++) {
       const mesh = new THREE.Mesh(dropGeo, dropMat);
       mesh.position.copy(origin).add(new THREE.Vector3(0, 0.22, 0));
-      const spread = (i - 2.5) * 0.25;
+      const spread = (i - (count - 1) / 2) * 0.25;
       drops.push({ mesh, vx: dx * 1.4 - dz * spread, vy: 1.4 + (i % 3) * 0.3, vz: dz * 1.4 + dx * spread, life: FX.dropSeconds });
       scene.add(mesh);
     }
@@ -263,6 +342,8 @@ export function createScene(options: SceneOptions): SceneHandle {
   }
 
   // ---- 事件 ----
+  let departFrom: Pose | null = null;
+  let walkBlend = 1;
   function onEvents(session: MonkSession, events: SessionEvent[]) {
     for (const event of events) {
       if (event.type === "decal" && floorGroup) {
@@ -272,96 +353,166 @@ export function createScene(options: SceneOptions): SceneHandle {
         decals.push({ group: made.group, steamMat: made.steamMat, born: clock });
         decalCount += 1;
       } else if (event.type === "spill") spawnDrops(event.dx, event.dz);
+      else if (event.type === "hit") spawnDrops(event.dx, event.dz, 9);
       else if (event.type === "floor") fallFrom = null;
       else if (event.type === "fall") fallFrom = { x: event.x, z: event.z, at: clock };
+      else if (event.type === "depart") {
+        // 出發：從現在的畫線鏡頭 0.7 秒移到塔外跟拍（G5）；腳印收掉（B24）
+        departFrom = { pos: pose.pos.clone(), target: pose.target.clone(), fov: pose.fov };
+        walkBlend = reduced ? 1 : 0;
+        out = outwardOf(session.layout.start, outwardOf(session.layout.start, { x: 0, z: 1 }));
+        clearTicks();
+        ticksFor = null;
+      }
     }
     if (!builtFor || builtFor.tower !== session.tower || builtFor.index !== session.index) buildFloor(session);
   }
 
   // ---- 鏡頭 ----
-  const pose = { pos: new THREE.Vector3(), target: new THREE.Vector3(), fov: 39 };
-  const tmpPos = new THREE.Vector3();
-  const tmpTarget = new THREE.Vector3();
-  let walkBlend = 0;
+  const pose: Pose = { pos: new THREE.Vector3(), target: new THREE.Vector3(), fov: 36 };
   let summitBlend = 0;
-  let summitFrom: { pos: THREE.Vector3; target: THREE.Vector3; fov: number } | null = null;
+  let summitFrom: Pose | null = null;
   let fallFrom: { x: number; z: number; at: number } | null = null;
-  let lastPhase = "";
+  /** 走路鏡頭的方向（往塔外）：和尚在殿堂中央附近時沿用上一個方向（F5） */
+  let out: Vec2 = { x: 0, z: 1 };
 
-  const toVec = (p: CameraPose) => ({ pos: new THREE.Vector3(...p.pos), target: new THREE.Vector3(...p.target), fov: p.fov });
+  const toVec = (p: CameraPose): Pose => ({ pos: new THREE.Vector3(...p.pos), target: new THREE.Vector3(...p.target), fov: p.fov });
+  const livePhase = (session: MonkSession): Phase => (session.phase === "paused" ? (session.resumePhase ?? "draw") : session.phase);
+
+  function walkPose(session: MonkSession): Pose | null {
+    const sim = session.sim;
+    if (!sim) return null;
+    const p = monkPose(sim);
+    out = outwardOf(p, out);
+    return toVec(walkCamera(p, p.tx, p.tz, p.y, out));
+  }
 
   function placeCamera(session: MonkSession, dt: number) {
-    const drawPose = toVec(drawCamera(layout.flipped));
-    const phase = session.phase === "paused" ? (session.resumePhase ?? "draw") : session.phase;
+    const drawPose = toVec(drawCamera(camera.aspect || 390 / 844));
+    const phase = livePhase(session);
     let goal = drawPose;
+    let follow = 1;
     if (phase === "intro") {
       const total = reduced ? CAMERA.climbReducedSeconds : CAMERA.climbSeconds;
       const t = reduced ? 1 : ease(1 - session.introLeft / total);
       const k = 1 - t;
-      const angle = k * (-Math.PI / 2) * (layout.flipped ? -1 : 1);
-      const p = drawPose.pos.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), angle);
+      const p = drawPose.pos.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), k * (-Math.PI / 2));
       p.y -= k * TOWER.levelHeight;
       const target = drawPose.target.clone();
       target.y -= k * TOWER.levelHeight;
       goal = { pos: p, target, fov: drawPose.fov };
-      walkBlend = 0;
       summitBlend = 0;
       summitFrom = null;
-    } else if ((phase === "walk" || phase === "falling" || phase === "spilled") && session.sim) {
-      walkBlend = reduced ? 1 : Math.min(1, walkBlend + dt / CAMERA.toWalkSeconds);
-      const sim = session.sim;
-      const here = sampleAt(sim.path, sim.s);
-      const ahead = sampleAt(sim.path, Math.min(sim.path.length, sim.s + CAMERA.walk.lookAhead));
-      // 快到終點時往前看的點不夠遠：沿最後的方向延伸，鏡頭才不會轉回來
-      const extra = sim.s + CAMERA.walk.lookAhead - sim.path.length;
-      const look = extra > 0 ? { x: ahead.x + ahead.tx * extra, z: ahead.z + ahead.tz * extra } : ahead;
-      // 鏡頭方向用最近 1.2 單位的平均方向：轉角時慢慢轉過去，不會一下子甩進塔身
-      const back = sampleAt(sim.path, Math.max(0, sim.s - 1.2));
-      const dx = here.x - back.x;
-      const dz = here.z - back.z;
-      const len = Math.hypot(dx, dz);
-      const heading = len > 0.3 ? { ...here, tx: dx / len, tz: dz / len } : here;
-      const walk = toVec(walkCamera(heading, look, groundAt(layout, here).height));
-      // 鏡頭至少離塔身 0.7：和尚走在迴廊中線時「內側 0.9」會讓鏡頭貼著牆，畫面一半被牆擋住（偏離清單）
-      const wall = TOWER.core + 0.7;
-      if (Math.abs(walk.pos.x) < wall && Math.abs(walk.pos.z) < wall) {
-        if (Math.abs(walk.pos.x) > Math.abs(walk.pos.z)) walk.pos.x = Math.sign(walk.pos.x) * wall;
-        else walk.pos.z = Math.sign(walk.pos.z || 1) * wall;
+    } else if (phase === "walk" || phase === "falling" || phase === "spilled") {
+      const walk = walkPose(session);
+      if (walk) {
+        if (walkBlend < 1 && departFrom) {
+          walkBlend = Math.min(1, walkBlend + dt / CAMERA.toWalkSeconds);
+          const t = ease(walkBlend);
+          goal = { pos: departFrom.pos.clone().lerp(walk.pos, t), target: departFrom.target.clone().lerp(walk.target, t), fov: departFrom.fov + (walk.fov - departFrom.fov) * t };
+        } else {
+          goal = walk;
+          follow = reduced ? 1 : followFactor(dt);
+        }
       }
-      const t = ease(walkBlend);
-      goal = {
-        pos: drawPose.pos.clone().lerp(walk.pos, t),
-        target: drawPose.target.clone().lerp(walk.target, t),
-        fov: drawPose.fov + (walk.fov - drawPose.fov) * t,
-      };
     } else if (phase === "summit" || (phase === "over" && session.result?.outcome === "summit")) {
-      // 從進入塔頂那一刻的鏡頭插值到塔外（起點固定，暫停時 dt = 0 鏡頭就不動，Codex 審查第 3 輪）
+      // 從進入塔頂那一刻的鏡頭插值到塔外（起點固定，暫停時 dt = 0 鏡頭就不動）
       summitFrom ??= { pos: pose.pos.clone(), target: pose.target.clone(), fov: pose.fov };
       summitBlend = reduced ? 1 : Math.min(1, summitBlend + dt / ENDING.summitSeconds);
-      const sign = layout.flipped ? -1 : 1;
-      const outside = { pos: new THREE.Vector3(13 * sign, 6.5, 15), target: new THREE.Vector3(0, 3.0, 0), fov: 44 };
+      const outside = { pos: new THREE.Vector3(13, 6.5, 15), target: new THREE.Vector3(0, 3.0, 0), fov: 44 };
       const t = ease(summitBlend);
       const from = summitFrom;
       goal = { pos: from.pos.clone().lerp(outside.pos, t), target: from.target.clone().lerp(outside.target, t), fov: from.fov + (outside.fov - from.fov) * t };
     } else if (phase === "over") {
       goal = { pos: pose.pos.clone(), target: pose.target.clone(), fov: pose.fov };
     } else {
-      walkBlend = 0;
+      walkBlend = 1;
+      departFrom = null;
       summitBlend = 0;
       summitFrom = null;
     }
-    // 跟拍時稍微平滑，不會一格一格抖
-    const follow = phase === "walk" && walkBlend >= 1 && !reduced ? 1 - Math.exp(-dt * 12) : 1;
-    tmpPos.copy(goal.pos);
-    tmpTarget.copy(goal.target);
-    pose.pos.lerp(tmpPos, follow);
-    pose.target.lerp(tmpTarget, follow);
+    pose.pos.lerp(goal.pos, follow);
+    pose.target.lerp(goal.target, follow);
     pose.fov += (goal.fov - pose.fov) * follow;
     camera.position.copy(pose.pos);
     camera.lookAt(pose.target);
-    if (camera.fov !== pose.fov) {
+    if (Math.abs(camera.fov - pose.fov) > 1e-3) {
       camera.fov = pose.fov;
       camera.updateProjectionMatrix();
+    }
+  }
+
+  // ---- 擋住和尚的柱子（F6）：0.1 秒內淡到 25%，離開後恢復 ----
+  let faded = 0;
+  function fadePosts(session: MonkSession, dt: number) {
+    if (!tower) return;
+    const phase = livePhase(session);
+    const active = phase === "walk" || phase === "falling" || phase === "spilled";
+    const cam = { x: camera.position.x, z: camera.position.z };
+    const at = { x: monk.group.position.x, z: monk.group.position.z };
+    const rate = dt <= 0 ? 0 : Math.min(1, dt / FADE.seconds);
+    faded = 0;
+    for (const post of tower.posts) {
+      const target = active && blocksView(cam, at, post.at, post.half) ? FADE.opacity : 1;
+      const material = post.mesh.material as THREE.MeshStandardMaterial;
+      // 第一格（或減少動態效果）直接到位
+      const next = reduced ? target : material.opacity + (target - material.opacity) * rate;
+      material.opacity = Math.abs(next - target) < 0.01 ? target : next;
+      material.depthWrite = material.opacity > 0.99;
+      if (target < 1) faded += 1;
+    }
+  }
+
+  // ---- 機關（G8）：時鐘來自 session（走路時出發後秒數，畫線時反覆預演） ----
+  let mechLast: { t: number; angle: number; wind: boolean; spray: boolean } | null = null;
+  function updateMechanism(session: MonkSession) {
+    const m = tower?.mech;
+    if (!m) return;
+    const t = session.mechClock ?? 0;
+    const phase = livePhase(session);
+    const drawing = phase === "draw" || phase === "ready";
+    const running = drawing || phase === "walk" || phase === "falling" || phase === "spilled";
+    const prev = mechLast && t >= mechLast.t ? mechLast : null;
+    if (m.kind === "hammer") {
+      const angle = hammerAngle(t);
+      m.swing.rotation.z = angle;
+      // 擺過中間（往內或往外）時呼一聲
+      if (running && session.phase !== "paused" && prev && Math.sign(angle) !== Math.sign(prev.angle) && prev.angle !== 0) options.onMech("bell-swing", drawing);
+      mechLast = { t, angle, wind: false, spray: false };
+    } else if (m.kind === "wind") {
+      const on = running && windOn(t);
+      if (on && prev && !prev.wind && session.phase !== "paused") options.onMech("wind-gust", drawing);
+      // 吹的時候風紋沿著往塔外的方向滑過；減少動態效果時只留風紋、不滑動
+      m.material.opacity = on ? 0.7 : 0;
+      const layoutWind = layout.mechanism?.kind === "wind" ? layout.mechanism : null;
+      const dir = layoutWind ? { x: layoutWind.dx, z: layoutWind.dz } : { x: 0, z: 0 };
+      const matrix = new THREE.Matrix4();
+      const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.atan2(-dir.z, dir.x));
+      m.spots.forEach((spot, i) => {
+        const slide = reduced ? 0 : (((t * 1.1 + spot.phase) % 1) - 0.5) * 2.2;
+        matrix.compose(new THREE.Vector3(spot.x + dir.x * slide, 0.6 + (i % 3) * 0.35, spot.z + dir.z * slide), q, new THREE.Vector3(1, 1, 1));
+        m.streaks.setMatrixAt(i, matrix);
+      });
+      m.streaks.instanceMatrix.needsUpdate = true;
+      mechLast = { t, angle: 0, wind: on, spray: false };
+    } else {
+      const on = running && sprayOn(t);
+      if (on && prev && !prev.spray && session.phase !== "paused") options.onMech("eave-spray", drawing);
+      // 噴水時一排水柱落下；減少動態效果時水柱改成直接出現的水窪
+      m.drops.visible = on && !reduced;
+      if (m.drops.visible) {
+        const matrix = new THREE.Matrix4();
+        const fall = ((t % 1) * 3) % 1;
+        m.columns.forEach((c, i) => {
+          const y = 3.2 - ((fall + (i % 3) * 0.33) % 1) * 3.2;
+          matrix.compose(new THREE.Vector3(c.x, y, c.z), new THREE.Quaternion(), new THREE.Vector3(1, 0.9, 1));
+          m.drops.setMatrixAt(i, matrix);
+        });
+        m.drops.instanceMatrix.needsUpdate = true;
+      }
+      const wet = running && sprayWet(t);
+      for (const mesh of m.wet) mesh.visible = wet;
+      mechLast = { t, angle: 0, wind: false, spray: on };
     }
   }
 
@@ -369,30 +520,38 @@ export function createScene(options: SceneOptions): SceneHandle {
   let stride = 0;
   function placeMonk(session: MonkSession, dt: number) {
     const sim = session.sim;
-    const sign = layout.flipped ? -1 : 1;
-    const phase = session.phase === "paused" ? session.resumePhase : session.phase;
+    const phase = livePhase(session);
     const finished = session.result;
     monk.setWorried(phase === "falling" || phase === "spilled" || (finished !== null && finished.outcome !== "summit"));
     if (sim) {
       const p = monkPose(sim);
       monk.group.position.set(p.x, p.y, p.z);
       monk.group.rotation.set(0, Math.atan2(p.tx, p.tz), 0);
-      if (session.phase === "walk") stride += sim.v * dt * 9;
+      if (session.phase === "walk") stride += sim.v * dt * 9 * (session.fast ? WALK.fastForward : 1);
       monk.body.position.y = sim.v > 0.05 ? Math.abs(Math.sin(stride)) * 0.04 : 0;
       monk.body.rotation.z = sim.v > 0.05 ? Math.sin(stride) * 0.04 : 0;
-      // 湯面跟著 θ 傾斜（F6）：lat 左右、lon 前後
+      // 湯面跟著 θ 傾斜（F7）：lat 左右、lon 前後
       monk.soup.rotation.set(sim.lon * 0.8, 0, -sim.lat * 0.8);
     } else {
-      monk.group.position.set(layout.start.x, groundAt(layout, layout.start).height, layout.start.z);
-      monk.group.rotation.set(0, (Math.PI / 2) * sign, 0);
+      // 還沒畫線：面向沿著迴廊、往樓梯口比較近的那一邊
+      const s = layout.start;
+      const r = Math.hypot(s.x, s.z) || 1;
+      let tx = -s.z / r;
+      let tz = s.x / r;
+      if (tx * (layout.goal.x - s.x) + tz * (layout.goal.z - s.z) < 0) {
+        tx = -tx;
+        tz = -tz;
+      }
+      monk.group.position.set(s.x, groundAt(layout, s).height, s.z);
+      monk.group.rotation.set(0, Math.atan2(tx, tz), 0);
       monk.body.position.y = 0;
       monk.body.rotation.z = 0;
       monk.soup.rotation.set(0, 0, 0);
     }
-    // 送達塔頂：和尚站上塔頂（第 5 層屋頂的平台），面向塔外的鏡頭（B15、G4，Codex 審查第 2 輪）
+    // 送達塔頂：和尚站上塔頂（第 5 層屋頂的平台），面向塔外的鏡頭（B15、G4）
     if (session.floor === 5 && (phase === "summit" || (finished && finished.outcome === "summit"))) {
-      monk.group.position.set(0.55 * sign, TOWER.levelHeight + 0.03, 0.75);
-      monk.group.rotation.set(0, Math.atan2(13 * sign, 15), 0);
+      monk.group.position.set(0.55, TOWER.levelHeight + 0.03, 0.75);
+      monk.group.rotation.set(0, Math.atan2(13, 15), 0);
       monk.body.position.y = 0;
       monk.body.rotation.z = 0;
       monk.soup.rotation.set(0, 0, 0);
@@ -400,8 +559,10 @@ export function createScene(options: SceneOptions): SceneHandle {
     // 摔下去：0.6 秒慢動作翻出去（減少動態效果時直接結算，不演）
     if (fallFrom && (phase === "falling" || (finished && finished.outcome === "fall"))) {
       const t = reduced ? 1 : Math.min(1, (clock - fallFrom.at) / ENDING.fallSeconds);
-      const out = new THREE.Vector2(fallFrom.x, fallFrom.z).normalize();
-      monk.group.position.set(fallFrom.x + out.x * t * 0.8, -t * t * 2.4, fallFrom.z + out.y * t * 0.8);
+      const away = new THREE.Vector2(fallFrom.x, fallFrom.z);
+      if (away.lengthSq() < 1e-6) away.set(0, 1);
+      away.normalize();
+      monk.group.position.set(fallFrom.x + away.x * t * 0.8, -t * t * 2.4, fallFrom.z + away.y * t * 0.8);
       monk.group.rotation.set(t * 1.2, monk.group.rotation.y, t * 1.6);
     }
     // 湯量：湯面高度跟著剩下的湯
@@ -423,7 +584,7 @@ export function createScene(options: SceneOptions): SceneHandle {
   // ---- 塔頂（G4） ----
   function updateSummit(session: MonkSession) {
     if (!tower) return;
-    const phase = session.phase === "paused" ? session.resumePhase : session.phase;
+    const phase = livePhase(session);
     const show = session.floor === 5 && (phase === "summit" || (phase === "over" && session.result?.outcome === "summit"));
     tower.summit.visible = show;
     if (!show) return;
@@ -439,7 +600,6 @@ export function createScene(options: SceneOptions): SceneHandle {
     if (degraded || dt <= 0) return;
     // 分頁在背景、或卡了一大下（例如切回來）不算
     if (dt > 0.5) return;
-    // 「連續」2 秒：中間只要有一格達標就重新計算（H5，Codex 審查第 1 輪）
     if (1 / dt < QUALITY.lowFps) slowFor += dt;
     else slowFor = 0;
     if (slowFor >= QUALITY.lowFpsSeconds) degrade();
@@ -475,7 +635,7 @@ export function createScene(options: SceneOptions): SceneHandle {
   let last = 0;
   let disposed = false;
   let readySent = false;
-  const stats: SceneStats = { calls: 0, triangles: 0, shadows: true, pixelRatio, drops: 0, maxDrops: 0, decals: 0 };
+  const stats: SceneStats = { calls: 0, triangles: 0, shadows: true, pixelRatio, drops: 0, maxDrops: 0, decals: 0, ticks: 0, faded: 0, camera: { pos: [0, 0, 0], fov: 36 } };
 
   function frame(now: number) {
     if (disposed) return;
@@ -502,17 +662,26 @@ export function createScene(options: SceneOptions): SceneHandle {
           if (pathBuilt !== path || Math.abs(walked - doneAt) > 0.08) buildPathRibbons(path, walked);
         }
       }
-      // 暫停時畫面停在原處：鏡頭插值、和尚、湯滴都不前進（Codex 審查第 2 輪）
+      // 腳印：畫好線、還沒出發時才有
+      const phase = livePhase(session);
+      const showTicks = (phase === "ready" || phase === "draw") && session.path !== null && !draft;
+      if (showTicks && ticksFor !== session.path) buildTicks(session.path!);
+      else if (!showTicks && ticksFor) {
+        clearTicks();
+        ticksFor = null;
+      }
+      // 暫停時畫面停在原處：鏡頭插值、和尚、湯滴都不前進
       const live = session.phase === "paused" ? 0 : dt;
       placeMonk(session, live);
       placeCamera(session, live);
+      fadePosts(session, live);
+      updateMechanism(session);
       updateSummit(session);
       updateDrops(live);
       for (const decal of decals) {
         const age = clock - decal.born;
         decal.steamMat.opacity = age >= DECAL.steamSeconds ? 0 : 0.45 * (1 - age / DECAL.steamSeconds);
       }
-      if (session.phase !== lastPhase) lastPhase = session.phase;
       if (session.phase !== "paused") watchFps(dt);
       else slowFor = 0;
       renderer.render(scene, camera);
@@ -523,6 +692,9 @@ export function createScene(options: SceneOptions): SceneHandle {
       stats.drops = drops.length;
       stats.maxDrops = maxDrops;
       stats.decals = decalCount;
+      stats.ticks = tickCount;
+      stats.faded = faded;
+      stats.camera = { pos: [camera.position.x, camera.position.y, camera.position.z], fov: camera.fov };
       options.onEvents(events);
       options.onFrame();
       if (!readySent) {
@@ -562,15 +734,22 @@ export function createScene(options: SceneOptions): SceneHandle {
       ndc.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
       camera.updateMatrixWorld();
       raycaster.setFromCamera(ndc, camera);
-      // 先打 y = 0 的地面，再依那一點的地面高度（架高平台）修正一次
+      // 沿著射線從這層最高的地面（迴旋樓梯頂、架高平台）往下走，第一個碰到地面高度的點就是手指指的地方
       plane.constant = 0;
       if (!raycaster.ray.intersectPlane(plane, hit)) return null;
-      const h = groundAt(layout, { x: hit.x, z: hit.z }).height;
-      if (h > 0) {
-        plane.constant = -h;
-        raycaster.ray.intersectPlane(plane, hit);
+      const top = Math.max(layout.spiral?.rise ?? 0, layout.platform ? TOWER.platformHeight : 0);
+      if (top <= 0) return { x: hit.x, z: hit.z };
+      const low = hit.clone();
+      plane.constant = -top;
+      if (!raycaster.ray.intersectPlane(plane, hit)) return { x: low.x, z: low.z };
+      const high = hit.clone();
+      const at = new THREE.Vector3();
+      const steps = 120;
+      for (let i = 0; i <= steps; i++) {
+        at.lerpVectors(high, low, i / steps);
+        if (at.y <= groundAt(layout, { x: at.x, z: at.z }).height + 1e-3) return { x: at.x, z: at.z };
       }
-      return { x: hit.x, z: hit.z };
+      return { x: low.x, z: low.z };
     },
     setDraft(points, at) {
       draft = points;
@@ -596,11 +775,14 @@ export function createScene(options: SceneOptions): SceneHandle {
       disposed = true;
       cancelAnimationFrame(raf);
       clearRibbons();
+      clearTicks();
       for (const d of drops) scene.remove(d.mesh);
       drops.length = 0;
       disposeTree(scene);
-      for (const item of [inkMat, inkDone, haloMat, dropMat]) item.dispose();
+      for (const item of [inkMat, inkDone, haloMat, dropMat, footMat]) item.dispose();
+      for (const texture of labelTextures.values()) texture.dispose();
       dropGeo.dispose();
+      footGeo.dispose();
       renderer.dispose();
       // 立刻還給瀏覽器 WebGL context，進出遊戲多次也不會累積（H7）
       renderer.forceContextLoss();
@@ -608,3 +790,6 @@ export function createScene(options: SceneOptions): SceneHandle {
     },
   };
 }
+
+/** 機關音效在畫線時的音量（M6） */
+export const DRAW_MECH_VOLUME = MECH.drawVolume;

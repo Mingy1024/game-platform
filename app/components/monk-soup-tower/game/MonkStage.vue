@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { SceneHandle } from "~/games/monk-soup-tower/scene";
+import type { MechSound, SceneHandle } from "~/games/monk-soup-tower/scene";
 import { GAME, type GameContext, type GameText } from "~/games/monk-soup-tower/shared";
 import { MonkSound } from "~/games/monk-soup-tower/sound";
 import { DRAW } from "@/lib/games/monk-soup-tower/config";
@@ -8,7 +8,7 @@ import { SUMMIT_FLOOR, type SaveOutcome } from "@/lib/games/monk-soup-tower/reco
 import { recordRun } from "@/lib/games/monk-soup-tower/records-store";
 import { idealLine } from "@/lib/games/monk-soup-tower/solver";
 import { MonkSession, type LineCheck, type RunResult, type SessionEvent, type Snapshot } from "@/lib/games/monk-soup-tower/session";
-import { soundFor } from "@/lib/games/monk-soup-tower/sound-mix";
+import { DRAW_MECH_GAIN, FAST_MIN_GAP, FAST_RATE, soundFor } from "@/lib/games/monk-soup-tower/sound-mix";
 import type { Mode } from "@/lib/games/monk-soup-tower/tower";
 import { reportPlay } from "@/lib/play-count/client";
 import type { Dictionary } from "@/lib/i18n/dictionaries";
@@ -18,7 +18,8 @@ import { musicOffPref, mutedPref, readMusicOff, readMuted } from "@/lib/sound-pr
 /**
  * 遊戲主畫面。按下出發後整頁換成這個畫面（網址不變，I4）：
  * 直式的 3D 遊戲框（three.js 場景＋HTML 介面疊在上面）；電腦把遊戲框放在中間，兩側是山霧背景（F11）。
- * 畫面上只有層數、聲音鈕、暫停鈕、湯量、溫度（F2）；沒有網站選單與廣告（I6）。
+ * 畫面上只有層數、聲音鈕、暫停鈕、湯量、溫度、機關時鐘（F2）；沒有網站選單與廣告（I6）。
+ * 第 2 版：畫好線按「出發」自動走（E3），走路時只有「2×」快轉（E4）；走路時拖曳與點擊畫面沒有作用（E8）。
  * 只在瀏覽器端建立（介紹頁按出發才下載這個元件、three.js 和音效）。
  */
 const props = defineProps<{ locale: Locale; text: GameText; dict: Dictionary; mode: Mode; seed: number | null }>();
@@ -140,6 +141,18 @@ async function exit() {
 let soupShown = 1000;
 let spillTotal = 0;
 let spillTimer = 0;
+/** 快轉時同一個聲音不疊在一起（M6）：記下每個聲音上次播放的時間 */
+const lastPlayed = new Map<string, number>();
+function playEvent(name: NonNullable<ReturnType<typeof soundFor>>) {
+  const fast = session.value.fast;
+  const now = performance.now() / 1000;
+  if (fast && now - (lastPlayed.get(name) ?? -1) < FAST_MIN_GAP) return;
+  lastPlayed.set(name, now);
+  sound.play(name, fast && name.startsWith("step-") ? { rate: FAST_RATE } : {});
+}
+function onMech(name: MechSound, drawing: boolean) {
+  sound.play(`${name}.mp3`, { gain: drawing ? DRAW_MECH_GAIN : 1 });
+}
 function onEvents(events: SessionEvent[]) {
   for (const event of events) {
     if (event.type === "spill") sound.spill();
@@ -150,7 +163,7 @@ function onEvents(events: SessionEvent[]) {
     } else if (event.type === "over") finishRun(event.result);
     else {
       const name = soundFor(event);
-      if (name) sound.play(name);
+      if (name) playEvent(name);
     }
   }
 }
@@ -201,6 +214,7 @@ onMounted(() =>
             session: () => session.value,
             reducedMotion: reduced.value,
             onEvents,
+            onMech,
             onFrame,
             onReady: () => {
               if (!cancelled && !failed) status.value = "ready";
@@ -241,7 +255,6 @@ function restart(sameTower = false) {
   sharing.value = false;
   toast.value = null;
   sound.cancelScheduled();
-  holds.clear();
   cancelDraft();
   session.value.restart(sameTower);
   soupShown = 1000;
@@ -258,7 +271,6 @@ function restart(sameTower = false) {
 function pause() {
   const current = session.value;
   if (current.phase === "over" || current.phase === "paused") return;
-  holds.clear();
   cancelDraft();
   current.pause();
   snapshot.value = current.snapshot();
@@ -279,19 +291,28 @@ function redraw() {
     snapshot.value = session.value.snapshot();
   }
 }
+/** 出發（E3）：線畫好了才有用 */
+function depart() {
+  if (session.value.depart()) {
+    click();
+    snapshot.value = session.value.snapshot();
+  }
+}
+/** 快轉（E4）：走路時切換 1× 與 2× */
+function toggleFast() {
+  const current = session.value;
+  if (current.setFast(!current.fast)) {
+    click();
+    snapshot.value = current.snapshot();
+  }
+}
 
-// ---- 畫線（B1–B3、E1、E2）與按住走（E3） ----
-const holds = new Set<number | "key">();
+// ---- 畫線（B1–B3、E1、E2） ----
 let draft: { id: number; points: Vec2[]; lastX: number; lastY: number; lastT: number } | null = null;
 
 const isUi = (event: Event) => (event.target as HTMLElement | null)?.closest?.("[data-ui]") != null;
 /** 手機的筆尖在手指上方 56 px（E1）；滑鼠就在游標下（E2） */
 const tipOffset = (event: PointerEvent) => (event.pointerType === "touch" || event.pointerType === "pen" ? DRAW.touchOffsetPx : 0);
-
-function applyHold() {
-  session.value.setHolding(holds.size > 0);
-  snapshot.value = session.value.snapshot();
-}
 
 function cancelDraft() {
   draft = null;
@@ -315,9 +336,14 @@ function onPointerDown(event: PointerEvent) {
     draft = { id: event.pointerId, points: [p], lastX: event.clientX, lastY: event.clientY, lastT: performance.now() };
     drawing.value = true;
     scene?.setDraft(draft.points, p);
-  } else if (current.phase === "ready" || current.phase === "walk") {
-    holds.add(event.pointerId);
-    applyHold();
+  } else if (current.phase === "ready") {
+    // 畫好線之後在畫面上按下：重新畫一條（舊的線清掉）
+    const p = scene?.pick(event.clientX, event.clientY - tipOffset(event)) ?? null;
+    if (!p || !current.canStartAt(p)) return;
+    current.beginLine();
+    draft = { id: event.pointerId, points: [p], lastX: event.clientX, lastY: event.clientY, lastT: performance.now() };
+    drawing.value = true;
+    scene?.setDraft(draft.points, p);
   } else return;
   try {
     (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
@@ -349,6 +375,7 @@ function onPointerMove(event: PointerEvent) {
 
 function lineMessage(check: LineCheck) {
   if (check === "start") showToast(props.text.draw.missStart);
+  else if (check === "blocked") showToast(props.text.draw.blocked);
   else if (check !== "ok") showToast(props.text.draw.missGoal);
 }
 
@@ -370,12 +397,10 @@ function onPointerEnd(event: PointerEvent) {
       session.value.setLine([]);
     } else lineMessage(session.value.setLine(points));
     snapshot.value = session.value.snapshot();
-    return;
   }
-  if (holds.delete(event.pointerId)) applyHold();
 }
 
-// ---- 鍵盤（E4）：空白鍵按住走、R 重畫、Esc 暫停 ----
+// ---- 鍵盤（E3–E5）：空白鍵／Enter 出發、走路時空白鍵／F 快轉、R 重畫、Esc 暫停 ----
 function onKeyDown(event: KeyboardEvent) {
   if (event.metaKey || event.ctrlKey || event.altKey || sharing.value) return;
   const target = event.target as HTMLElement | null;
@@ -383,21 +408,13 @@ function onKeyDown(event: KeyboardEvent) {
   const space = event.key === " " || event.key === "Spacebar";
   if (space && !onButton) event.preventDefault();
   sound.unlock();
-  const current = session.value.phase;
-  if (space && !onButton) {
-    if (event.repeat) return;
-    if (current === "ready" || current === "walk") {
-      holds.add("key");
-      applyHold();
-    }
-    return;
-  }
   if (event.repeat) return;
-  if (event.key === "Escape") togglePause();
+  const current = session.value.phase;
+  if ((space || event.key === "Enter") && !onButton && current === "ready") depart();
+  else if ((space && !onButton) || event.key === "f" || event.key === "F") {
+    if (current === "walk") toggleFast();
+  } else if (event.key === "Escape") togglePause();
   else if ((event.key === "r" || event.key === "R") && current === "ready") redraw();
-}
-function onKeyUp(event: KeyboardEvent) {
-  if ((event.key === " " || event.key === "Spacebar") && holds.delete("key")) applyHold();
 }
 /** 切到背景分頁、視窗失焦：自動暫停（E6） */
 function onVisibility() {
@@ -412,22 +429,16 @@ function onBlur() {
 }
 onMounted(() => {
   window.addEventListener("keydown", onKeyDown);
-  window.addEventListener("keyup", onKeyUp);
   window.addEventListener("blur", onBlur);
   document.addEventListener("visibilitychange", onVisibility);
 });
 onBeforeUnmount(() => {
   window.removeEventListener("keydown", onKeyDown);
-  window.removeEventListener("keyup", onKeyUp);
   window.removeEventListener("blur", onBlur);
   document.removeEventListener("visibilitychange", onVisibility);
 });
 
 watch(phase, (value) => {
-  if (value !== "ready" && value !== "walk") {
-    holds.clear();
-    session.value.setHolding(false);
-  }
   if (value !== "draw") cancelDraft();
 });
 
@@ -435,7 +446,7 @@ const hudPhases = new Set<Snapshot["phase"]>(["intro", "draw", "ready", "walk", 
 const showHud = computed(() => status.value === "ready" && hudPhases.has(phase.value));
 const keyHints = computed(() => [
   [props.text.stage.drawKey, props.text.stage.drawValue],
-  [props.text.stage.walkKey, "Space"],
+  [props.text.stage.walkKey, props.text.stage.walkValue],
   [props.text.stage.redrawKey, "R"],
   [props.text.stage.pauseKey, "Esc"],
 ]);
@@ -461,7 +472,7 @@ const keyHints = computed(() => [
       >
         <div ref="canvas" class="absolute inset-0" data-testid="scene" />
 
-        <MonkHud v-if="showHud" :labels="base.stage" :spill="spillPop" :drawing="drawing" @pause="togglePause(); click()" @redraw="redraw" />
+        <MonkHud v-if="showHud" :labels="base.stage" :spill="spillPop" :drawing="drawing" @pause="togglePause(); click()" @redraw="redraw" @depart="depart" @fast="toggleFast" />
         <MonkFloorCard v-if="card && status === 'ready' && phase !== 'over' && phase !== 'paused'" :floor="card.floor" :visible="card.visible" />
         <p v-if="toast && status === 'ready' && phase !== 'paused' && phase !== 'over'" :key="toast.id" role="status" data-testid="draw-toast" class="mst-toast">{{ toast.text }}</p>
 

@@ -48,3 +48,16 @@
 - 選片結果（`outputs\monk-soup-tower\picks.json`）：畫線第 2 版、腳步第 3 版、踩到滑區第 3 版、湯晃動第 2 版、按鈕第 3 版，其餘（灑湯、燙到塔、湯涼掉、過一層、送到塔頂、摔下去、破紀錄、分數跑動）都是第 1 版；背景音樂選「寺廟躡腳」（temple-tiptoe，90 BPM、85 秒）。
 - 匯出腳本：`export_monk_soup_tower.py`（音效）、`export_monk_bgm.py`（背景音樂）。兩個循環音保留 WAV 16-bit 單聲道（MP3 編碼會在頭尾補靜音，循環時會有空隙），其餘轉單聲道 MP3（compression level 0.7）。
 - 檔案大小：音效合計 534.6 KB（brush-loop.wav、slosh-loop.wav 各 187.5 KB，11 個 MP3 共 159.6 KB）；背景音樂 `music/bgm.mp3` 667.1 KB（單聲道、約 64 kbps，compression level 0.86）。都在驗收 H8 的上限內。
+
+## 第 2 版機關音效（2026-11-30）
+
+| 檔名 | 用途 | 長度 | 提示詞 |
+|---|---|---|---|
+| `bell-swing.mp3` | 鐘槌擺過中間（畫線預演時音量 30%） | 0.9 s | TrackType: SFX, a heavy wooden log swinging past on creaking ropes, a single low airy whoosh with a faint rope creak, outdoors on a wooden temple balcony, no voices, no music |
+| `bell-hit.mp3` | 鐘槌撞到和尚 | 1.4 s | TrackType: SFX, a heavy wooden log bumping into a small person with a dull wooden thunk, a ceramic bowl rattling and a quick splash of soup, comedic, no voices, no music |
+| `wind-gust.mp3` | 定時風開始吹 | 2.0 s | TrackType: SFX, a sudden gust of mountain wind sweeping past a high wooden pagoda balcony, airy whoosh that rises and fades, cloth flapping lightly, no voices, no music |
+| `eave-spray.mp3` | 屋簷開始噴水 | 1.2 s | TrackType: SFX, a short burst of rainwater pouring off a tiled roof eave and splashing onto wooden floorboards, bright watery splatter that stops quickly, no voices, no music |
+
+- 腳本：`gen_monk_v2.py`（各 3 版，seed 11、22、33），結果在 `outputs\monk-soup-tower-v2\`；匯出 `export_monk_v2.py`（沒有 picks.json 時用第 1 版）。
+- 選片頁：https://claude.ai/artifact/LbzzWk1pDQKYJqc61BWWYC（`picks/<名稱>`）。
+- 選片結果（`outputs\\monk-soup-tower-v2\\picks.json`）：鐘槌擺動第 3 版、鐘槌撞到第 3 版、一陣風第 1 版、屋簷噴水第 3 版。4 個 MP3 共 79.7 KB，音效合計約 614 KB。

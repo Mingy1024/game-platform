@@ -4,15 +4,16 @@ import { FLOORS } from "@/lib/games/monk-soup-tower/config";
 import { fmt, formatNumber } from "@/lib/i18n/format";
 
 /**
- * 遊戲畫面上的資訊（F2）：左上層數 n/5、右上音符／喇叭／暫停，第二排湯量（碗＋%，湯面跟著晃）與溫度（℃＋熱氣）。
- * 下方依階段顯示畫線提示、「重畫」「按住走」。不放碼錶、不預告哪裡會灑（F3）。
+ * 遊戲畫面上的資訊（F2）：左上層數 n/5、右上音符／喇叭／暫停，第二排湯量（碗＋%，湯面跟著晃）、溫度（℃＋熱氣），
+ * 有機關的層再加一個機關時鐘（出發後秒數，圓環一圈＝機關一個週期，F14）。
+ * 下方：畫線時「重畫」「出發」（線沒畫好時出發是灰的，B4），走路時只有「2×」快轉（E4）。不放碼錶、不預告哪裡會灑（F3）。
  */
 defineProps<{
   labels: { pause: string; mute: string; unmute: string; muteMusic: string; unmuteMusic: string };
   spill: { id: number; amount: number } | null;
   drawing: boolean;
 }>();
-defineEmits<{ pause: []; redraw: [] }>();
+defineEmits<{ pause: []; redraw: []; depart: []; fast: [] }>();
 const game = useGame();
 const text = computed(() => game.value.text);
 const locale = computed(() => game.value.locale);
@@ -26,6 +27,10 @@ const surface = computed(() => Math.max(-35, Math.min(35, (s.value.lat * 180) / 
 const bob = computed(() => Math.max(-3, Math.min(3, s.value.lon * 8)));
 /** 湯面的高度：剩下的湯越少越低，再加上前後晃動 */
 const level = computed(() => 12 + (1 - soup.value / 100) * 9 + bob.value);
+/** 機關時鐘（F14）：秒數一位小數、圓環走一圈＝一個週期 */
+const clock = computed(() => (s.value.mechClock === null || s.value.mechPeriod === null ? null : { time: s.value.mechClock, ring: (s.value.mechClock % s.value.mechPeriod) / s.value.mechPeriod }));
+const clockText = computed(() => (clock.value ? new Intl.NumberFormat(locale.value, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(Math.floor(clock.value.time * 10) / 10) : ""));
+const RING = 2 * Math.PI * 9;
 const chip = {
   display: "flex",
   alignItems: "center",
@@ -93,6 +98,13 @@ const iconButton = { width: u(44), height: u(44), minWidth: "44px", minHeight: "
         </svg>
         <span class="tabular-nums">{{ formatNumber(temp, locale) }}</span><span :style="{ fontSize: u(12), fontWeight: 700, opacity: 0.8 }">℃</span>
       </div>
+      <div v-if="clock" role="img" data-testid="hud-clock" :data-time="clock.time.toFixed(2)" :aria-label="fmt(text.hud.clockAria, { time: clockText })" :style="{ ...chip, background: 'color-mix(in srgb, var(--monk-ink) 72%, transparent)' }">
+        <svg viewBox="0 0 24 24" :style="{ width: u(24), height: u(24) }" aria-hidden="true">
+          <circle cx="12" cy="12" r="9" fill="none" stroke="color-mix(in srgb, var(--stage-text) 25%, transparent)" stroke-width="3" />
+          <circle cx="12" cy="12" r="9" fill="none" stroke="var(--monk-gold)" stroke-width="3" stroke-linecap="round" :stroke-dasharray="`${(clock.ring * RING).toFixed(2)} ${RING.toFixed(2)}`" transform="rotate(-90 12 12)" />
+        </svg>
+        <span class="tabular-nums">{{ clockText }}</span><span :style="{ fontSize: u(12), fontWeight: 700, opacity: 0.8 }">{{ text.hud.clockUnit }}</span>
+      </div>
     </div>
 
     <!-- 暫停時收起下方的提示與按鈕（暫停選單的說明文字才不會疊在上面） -->
@@ -100,49 +112,73 @@ const iconButton = { width: u(44), height: u(44), minWidth: "44px", minHeight: "
       <p v-if="live === 'draw'" data-testid="draw-hint" class="text-center" :style="{ fontSize: u(16), fontWeight: 900, textShadow: '0 1px 4px color-mix(in srgb, var(--palette-black) 45%, transparent)' }">
         {{ drawing ? text.draw.goal : text.draw.start }}
       </p>
-      <div v-if="live === 'ready' || live === 'walk'" class="flex items-center justify-center" :style="{ gap: u(14) }">
+      <div v-if="live === 'draw' || live === 'ready'" class="flex items-center justify-center" :style="{ gap: u(14) }">
         <button
           v-if="live === 'ready'"
           type="button"
           data-ui
           data-testid="redraw-button"
           class="pointer-events-auto flex cursor-pointer items-center justify-center"
-          :style="{ minHeight: `max(44px, ${u(52)})`, padding: `${u(6)} ${u(16)}`, borderRadius: u(16), background: 'color-mix(in srgb, var(--monk-paper) 92%, transparent)', color: 'var(--monk-ink)', fontSize: u(16), fontWeight: 900, gap: u(6), lineHeight: 1.15 }"
+          :style="{ minHeight: `max(44px, ${u(52)})`, padding: `${u(6)} ${u(14)}`, borderRadius: u(16), background: 'color-mix(in srgb, var(--monk-paper) 92%, transparent)', color: 'var(--monk-ink)', fontSize: u(16), fontWeight: 900, gap: u(6), lineHeight: 1.15, flexShrink: 0, whiteSpace: 'nowrap' }"
           @click="$emit('redraw')"
         >
           <Icon name="restart" :size="18" />
           {{ text.draw.redraw }}
         </button>
-        <span
-          data-testid="hold-button"
-          :data-down="s.holding"
-          class="pointer-events-auto flex select-none items-center justify-center"
+        <button
+          type="button"
+          data-ui
+          data-testid="depart-button"
+          :disabled="live !== 'ready'"
+          class="pointer-events-auto flex select-none items-center justify-center enabled:cursor-pointer"
           :style="{
-            // 長語言（葡文）會折成兩行：用最小高度讓按鈕跟著撐高，不固定高度（翻譯版面檢查）
-            minHeight: `max(48px, ${u(64)})`,
-            minWidth: u(170),
+            minHeight: `max(48px, ${u(60)})`,
+            minWidth: u(124),
             maxWidth: u(220),
-            padding: `${u(6)} ${u(22)}`,
+            flexShrink: 1,
+            padding: `${u(6)} ${u(20)}`,
             lineHeight: 1.15,
             textAlign: 'center',
             borderRadius: u(20),
             fontSize: u(21),
             fontWeight: 900,
-            color: 'var(--stage-text)',
-            background: 'var(--monk-red)',
-            boxShadow: s.holding ? `0 ${u(1)} 0 var(--monk-red-deep)` : `0 ${u(5)} 0 var(--monk-red-deep)`,
-            transform: s.holding ? `translateY(${u(4)})` : 'none',
             gap: u(6),
+            color: live === 'ready' ? 'var(--stage-text)' : 'color-mix(in srgb, var(--stage-text) 70%, transparent)',
+            background: live === 'ready' ? 'var(--monk-red)' : 'color-mix(in srgb, var(--monk-ink) 55%, transparent)',
+            boxShadow: live === 'ready' ? `0 ${u(5)} 0 var(--monk-red-deep)` : 'none',
           }"
+          @click="$emit('depart')"
         >
-          <svg viewBox="0 0 24 24" fill="currentColor" :style="{ width: u(24), height: u(24) }" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="currentColor" :style="{ width: u(22), height: u(22) }" aria-hidden="true">
             <ellipse cx="8" cy="15" rx="3.2" ry="5" />
             <ellipse cx="16" cy="9" rx="3.2" ry="5" />
           </svg>
-          {{ text.draw.hold }}
-        </span>
+          {{ text.draw.depart }}
+        </button>
       </div>
-      <p v-if="live === 'ready'" class="text-center" :style="{ fontSize: u(13), fontWeight: 700, opacity: 0.9, textShadow: '0 1px 4px color-mix(in srgb, var(--palette-black) 45%, transparent)' }">{{ text.draw.holdHint }}</p>
+      <button
+        v-if="live === 'walk'"
+        type="button"
+        data-ui
+        data-testid="fast-button"
+        :aria-pressed="s.fast"
+        :aria-label="text.draw.fastAria"
+        class="pointer-events-auto flex cursor-pointer select-none items-center justify-center tabular-nums"
+        :style="{
+          minHeight: `max(48px, ${u(56)})`,
+          minWidth: `max(48px, ${u(88)})`,
+          padding: `${u(6)} ${u(18)}`,
+          borderRadius: u(18),
+          fontSize: u(22),
+          fontWeight: 900,
+          color: s.fast ? 'var(--monk-ink)' : 'var(--stage-text)',
+          background: s.fast ? 'var(--monk-gold)' : 'color-mix(in srgb, var(--monk-ink) 72%, transparent)',
+          boxShadow: s.fast ? `inset 0 0 0 ${u(2)} var(--monk-paper-warm)` : `inset 0 0 0 ${u(2)} color-mix(in srgb, var(--stage-text) 35%, transparent)`,
+        }"
+        @click="$emit('fast')"
+      >
+        {{ text.draw.fast }}
+      </button>
     </div>
   </div>
 </template>

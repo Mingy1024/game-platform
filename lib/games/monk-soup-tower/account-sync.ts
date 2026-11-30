@@ -15,6 +15,7 @@ import {
 } from "@/lib/account/me-store";
 import type { GuestInfo } from "@/lib/account/player";
 import { FLAGS } from "@/lib/flags";
+import { RULES_VERSION } from "./config";
 import { overlay, parseAccountRecords } from "./account-records";
 import {
   adoptAccountRecords,
@@ -179,6 +180,7 @@ async function round(): Promise<{ result: SyncResult; more: boolean }> {
             credentials: "same-origin",
             // 附上這一頁以為登入的帳號：另一個分頁換了帳號時，伺服器回 409、什麼都不寫
             body: JSON.stringify({
+              rules: RULES_VERSION,
               syncId: state.guestSyncId,
               playerId: owner ?? null,
               bests: sending,
