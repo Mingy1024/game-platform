@@ -234,6 +234,30 @@ test.describe("畫線與操作", () => {
     expect(await page.evaluate(() => window.scrollY)).toBe(0);
   });
 
+  test("E1 手機：手指直接按在和尚腳下也能起筆，之後筆尖慢慢升到手指上方 56 px", async ({ page }, info) => {
+    test.skip(info.project.name !== "mobile", "觸控只在手機測");
+    await enter(page);
+    const line = await page.evaluate(() => window.__monkSoupTower.idealLine(window.__monkSoupTower.session.layout)!);
+    const points = await Promise.all(line.map((p) => screen(page, p)));
+    const frame = page.getByTestId("game-frame");
+    // 起筆按在和尚腳下（不往下偏），之後筆尖升到手指上方 56 px，所以手指要在線的下方 56 px
+    await frame.evaluate(
+      (el, pts) => {
+        const fire = (type: string, p: { x: number; y: number }, dy: number) =>
+          el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 8, pointerType: "touch", isPrimary: true, clientX: p.x, clientY: p.y + dy, button: 0 }));
+        const start = pts[0]!;
+        fire("pointerdown", start, 0);
+        // 手指往下移 100 px（超過爬升距離），筆尖留在和尚腳下附近
+        for (let i = 1; i <= 10; i++) fire("pointermove", start, i * 10);
+        for (const p of pts.slice(1)) fire("pointermove", p, 56);
+        fire("pointerup", pts[pts.length - 1]!, 56);
+      },
+      points,
+    );
+    await expect(page.getByTestId("draw-toast")).toHaveCount(0);
+    await expect.poll(() => phase(page)).toBe("ready");
+  });
+
   test("E3 E4 E5 B4 B18 線沒畫好時出發是灰的；R 重畫；空白鍵出發；走路時空白鍵與 F 切換 2×；出發後不能重畫；Esc 暫停與繼續", async ({ page }, info) => {
     test.skip(info.project.name !== "desktop", "鍵盤只在電腦測");
     await enter(page);
