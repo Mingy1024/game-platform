@@ -308,48 +308,15 @@ function toggleFast() {
 }
 
 // ---- 畫線（B1–B3、E1、E2） ----
-/**
- * 畫線中的狀態。offset：目前筆尖在手指上方幾 px；ramp：按下時直接按在和尚腳下（沒有往上偏），
- * 筆尖要隨著手指移動慢慢升到上方 56 px（避免一開始就跳開，也讓畫到後面手指不擋線）。
- */
-let draft: { id: number; points: Vec2[]; lastX: number; lastY: number; lastT: number; downX: number; downY: number; offset: number; ramp: boolean } | null = null;
+// 手機和電腦一樣，筆尖就在手指／游標正下方（E1：12/6 拿掉手機筆尖往上偏 56 px，手指和線錯開很難控制）
+let draft: { id: number; points: Vec2[]; lastX: number; lastY: number; lastT: number } | null = null;
 
 const isUi = (event: Event) => (event.target as HTMLElement | null)?.closest?.("[data-ui]") != null;
-/** 手機的筆尖在手指上方 56 px（E1）；滑鼠就在游標下（E2） */
-const tipOffset = (event: PointerEvent) => (event.pointerType === "touch" || event.pointerType === "pen" ? DRAW.touchOffsetPx : 0);
-/** 從手指位置起筆時，手指移動多少 px 後筆尖升到完整的偏移量 */
-const RAMP_PX = 80;
-/** 這一次移動的筆尖偏移：起筆時沒偏移的話，隨著手指離開按下點逐漸加到 56 px */
-function currentOffset(event: PointerEvent) {
-  if (!draft) return tipOffset(event);
-  if (draft.ramp) {
-    const moved = Math.hypot(event.clientX - draft.downX, event.clientY - draft.downY);
-    // 只升不降：手指往回移時筆尖不會又縮回手指底下
-    draft.offset = Math.max(draft.offset, Math.min(1, moved / RAMP_PX) * tipOffset(event));
-    if (draft.offset >= tipOffset(event)) draft.ramp = false;
-  }
-  return draft.offset;
-}
 
 function cancelDraft() {
   draft = null;
   drawing.value = false;
   scene?.setDraft(null, null);
-}
-
-/**
- * 找起筆點：先看筆尖（手指上方 56 px）是不是在和尚腳下；不是的話再看手指本身。
- * 手機玩家多半直接按在和尚身上，只看筆尖的話會一直判定「沒從腳下開始」。
- */
-function findStart(event: PointerEvent): { p: Vec2; offset: number } | null {
-  const current = session.value;
-  const full = tipOffset(event);
-  const tip = scene?.pick(event.clientX, event.clientY - full) ?? null;
-  if (tip && current.canStartAt(tip)) return { p: tip, offset: full };
-  if (full === 0) return null;
-  const finger = scene?.pick(event.clientX, event.clientY) ?? null;
-  if (finger && current.canStartAt(finger)) return { p: finger, offset: 0 };
-  return null;
 }
 
 function onPointerDown(event: PointerEvent) {
@@ -359,28 +326,17 @@ function onPointerDown(event: PointerEvent) {
   const current = session.value;
   if (current.phase !== "draw" && current.phase !== "ready") return;
   if (draft) return;
-  const start = findStart(event);
-  if (!start) {
+  const p = scene?.pick(event.clientX, event.clientY) ?? null;
+  if (!p || !current.canStartAt(p)) {
     // 畫好線之後按到別處不算錯（不跳提示），只有畫線階段才提醒
     if (current.phase === "draw") showToast(props.text.draw.missStart);
     return;
   }
   // 畫好線之後在畫面上按下：重新畫一條（舊的線清掉）
   current.beginLine();
-  const full = tipOffset(event);
-  draft = {
-    id: event.pointerId,
-    points: [start.p],
-    lastX: event.clientX,
-    lastY: event.clientY,
-    lastT: performance.now(),
-    downX: event.clientX,
-    downY: event.clientY,
-    offset: start.offset,
-    ramp: start.offset < full,
-  };
+  draft = { id: event.pointerId, points: [p], lastX: event.clientX, lastY: event.clientY, lastT: performance.now() };
   drawing.value = true;
-  scene?.setDraft(draft.points, start.p);
+  scene?.setDraft(draft.points, p);
   try {
     (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
   } catch {
@@ -390,7 +346,7 @@ function onPointerDown(event: PointerEvent) {
 
 function onPointerMove(event: PointerEvent) {
   if (!draft || event.pointerId !== draft.id) return;
-  const p = scene?.pick(event.clientX, event.clientY - currentOffset(event)) ?? null;
+  const p = scene?.pick(event.clientX, event.clientY) ?? null;
   if (!p) return;
   const now = performance.now();
   const moved = Math.hypot(event.clientX - draft.lastX, event.clientY - draft.lastY);
@@ -420,7 +376,7 @@ function onPointerEnd(event: PointerEvent) {
     const points = draft.points;
     // 終點判定用實際放開的位置（最後一次 pointermove 可能和放開的位置不同，B2）
     if (event.type === "pointerup") {
-      const end = scene?.pick(event.clientX, event.clientY - currentOffset(event)) ?? null;
+      const end = scene?.pick(event.clientX, event.clientY) ?? null;
       const last = points[points.length - 1]!;
       if (end && Math.hypot(end.x - last.x, end.z - last.z) > 1e-6) {
         if (points.length >= DRAW.maxRawPoints) points[points.length - 1] = end;

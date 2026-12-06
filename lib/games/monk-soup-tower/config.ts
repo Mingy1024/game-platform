@@ -21,8 +21,6 @@ export const DRAW = {
   resample: 0.3,
   /** 模擬用的細分間距（平滑曲線上每隔幾單位一點） */
   fine: 0.05,
-  /** 手機筆尖在手指上方幾 px（E1） */
-  touchOffsetPx: 56,
   /** 一條線最多幾個原始點（避免手指在原地畫圈畫出幾萬個點） */
   maxRawPoints: 2000,
 } as const;
