@@ -21,18 +21,26 @@
 - 音樂前面加 `TrackType: Music, VocalType: Instrumental, Genre: <曲風>, Genre: <曲風>. `，描述場景、樂器、情緒和 BPM；負面提示詞 `vocals, singing, speech, choir, chanting, distortion, harsh noise, low quality, lo-fi crackle, sfx, crowd`。
 - 不要用真實作品、廟宇誦經、車站旋律等可辨識的錄音當參考。
 
+**每種音效的 3 版要是 3 個不同方向**（使用者 2026-12-06 要求）：只換 seed、提示詞相同時，3 版聽起來幾乎一樣，使用者沒得挑。每種音效寫 3 個提示詞，在下面至少兩項上明顯不同：
+
+- 聲源或材質：木魚／金屬缽／馬林巴、氣流／水聲、撥弦／敲擊。
+- 音高走向與情緒：往下沉、往上揚、平穩；緊張、俏皮、溫暖。
+- 長短與質感：乾脆短促／有長尾音；厚重低沉／清亮輕巧；寫實／卡通。
+
+例如「鬆一口氣」：金屬缽輕敲的長共鳴（沉穩）、馬林巴兩個上揚音（俏皮）、慢慢洩氣的氣流聲（喜感）。三個方向都要符合那個時刻的用途，不要為了差異寫出不適用的聲音。提示詞文件的表格和回覆裡要列出 3 個方向，讓使用者知道每版想表達什麼。背景音樂 5 首本來就各用不同曲風，照舊。
+
 ## 2. 生成腳本
 
 範本在本 skill 的 `templates/`，複製到 Stable Audio 3 資料夾改名後只改清單：
 
 | 範本 | 複製成 | 要改的地方 |
 |---|---|---|
-| `templates/gen_sfx.example.py` | `gen_<slug>.py` | `OUT` 資料夾名、`SOUNDS` 清單（名稱、`shot`／`loop`、生成秒數、最終秒數、提示詞）、尾音較長的音效名單（fade_out 那一行） |
+| `templates/gen_sfx.example.py` | `gen_<slug>.py` | `OUT` 資料夾名、`SOUNDS` 清單（名稱、`shot`／`loop`、生成秒數、最終秒數、**3 個提示詞的清單**，第 k 版用第 k 個）、尾音較長的音效名單（fade_out 那一行） |
 | `templates/gen_bgm.example.py` | `gen_<slug>_bgm.py` | `OUT` 資料夾名、`TRACKS` 清單（id、BPM、seed、提示詞） |
 
 規則：
 
-- 每種音效 3 版（seed 11、22、33）；背景音樂 5 首，每首不同曲風、不同 seed。
+- 每種音效 3 版，3 個提示詞各生一版（seed 11、22、33）；背景音樂 5 首，每首不同曲風、不同 seed。
 - 短音效一律先生 3 秒再裁到最終長度（生成短於 1.5 秒時模型常出白噪音）；點擊、跑分這種極短的生 1 秒、裁到 0.08～0.15 秒。
 - 循環音（`loop`）生 4.5 秒、取中段 3 秒、頭尾 0.5 秒交叉淡化。
 - 背景音樂取 32 小節、首尾 2 秒交叉淡化；BPM 不要低於 80（太慢時 32 小節加預留會超過模型長度）。
@@ -54,7 +62,7 @@
 
 ## 4. 使用者選完之後
 
-1. ArtifactData `list` 讀 `picks`。有 `take: 0` 的，調整提示詞或換 seed 重生那幾個，把新版加進選片頁（版本號接續），再請使用者選。
+1. ArtifactData `list` 讀 `picks`。有 `take: 0` 的，重寫 3 個新方向的提示詞（不要只換 seed）重生那幾個，把新版加進選片頁（版本號接續），再請使用者選。
 2. 全部選定後，把結果寫成 `outputs/<slug>/picks.json`（`{"名稱": 版本}`），匯出：
    - 音效：照 Stable Audio 3 資料夾裡的 `export_monk_soup_tower.py` 改一份 `export_<slug>.py`（改 `SRC`、`LOOPS`、`NAMES`），單次音輸出單聲道 MP3、循環音保留 WAV 16-bit，放到 `public/games/<slug>/<version>/sfx/`。循環音不要轉 MP3：編碼會在頭尾補靜音，循環時有空隙。
    - 背景音樂：照 `export_monk_bgm.py` 改來源資料夾與預設曲目，用法 `export_<slug>_bgm.py <輸出路徑> <compression level> <id>`，轉單聲道 MP3 到 `public/games/<slug>/<version>/music/bgm.mp3`。85 秒的曲子 0.7 約 1.1 MB、0.86 約 670 KB（64 kbps）；1.0 會報錯。
@@ -67,4 +75,5 @@
 
 - 從 WSL 呼叫 Windows 程式時環境變數要用 `WSLENV` 傳過去（例如 `WSLENV=SEEDS:TAKE0`）。
 - 生成記錄檔裡的進度條是亂碼，看最後幾行的檔名與 `DONE` 就好。
+- 和尚端湯上塔第 3 版的心跳、鬆一口氣只換 seed，3 版差異太小，使用者要求每版換方向（見第 1 節）。
 - 背景音樂原始 MP3 約 1～1.3 MB（立體聲），只給選片用；進專案一定要經過匯出步驟壓小。

@@ -15,7 +15,9 @@ SR_IN = 44100
 SR_OUT = 32000
 NEG = 'music, singing, speech, voices, chanting, distortion, clipping, low quality, noisy, hum'
 
-# name, kind, generate seconds, final seconds, prompt
+# name, kind, generate seconds, final seconds, prompts
+# prompts 是 3 個方向明顯不同的提示詞（每版一個）：只換 seed 時 3 版聽起來幾乎一樣，沒有挑選的意義。
+# 只給一個字串時 3 版共用同一個提示詞（不建議）。
 P = 'TrackType: SFX, '
 SOUNDS = [
     ('brush-loop', 'loop', 4.5, 3.0, P + 'soft calligraphy brush stroking across rough rice paper, continuous gentle dry swishing texture, steady volume, close and intimate, no voices, no music'),
@@ -90,9 +92,12 @@ print('Model on', model.device, flush=True)
 for name, kind, gen_sec, final_sec, prompt in SOUNDS:
     if ONLY and name not in ONLY:
         continue
-    for i, seed in enumerate(SEEDS, TAKE0):
+    prompts = [prompt] if isinstance(prompt, str) else prompt
+    for k, seed in enumerate(SEEDS):
+        i = TAKE0 + k
+        prompt_k = P + prompts[k % len(prompts)] if not prompts[k % len(prompts)].startswith('TrackType') else prompts[k % len(prompts)]
         t0 = time.perf_counter()
-        audio = model.generate(prompt=prompt, negative_prompt=NEG, duration=gen_sec, seed=seed)
+        audio = model.generate(prompt=prompt_k, negative_prompt=NEG, duration=gen_sec, seed=seed)
         a = AF.resample(to_mono(audio), SR_IN, SR_OUT)
         if kind == 'loop':
             a = make_loop(a, final_sec)
@@ -105,7 +110,7 @@ for name, kind, gen_sec, final_sec, prompt in SOUNDS:
         fn = f'{name}-{i}.wav'
         torchaudio.save(str(OUT / fn), a, SR_OUT, encoding='PCM_S', bits_per_sample=16)
         meta.append({'name': name, 'kind': kind, 'take': i, 'seed': seed, 'file': fn,
-                     'seconds': round(a.shape[1] / SR_OUT, 3), 'prompt': prompt})
+                     'seconds': round(a.shape[1] / SR_OUT, 3), 'prompt': prompt_k})
         print(f'{fn} {a.shape[1] / SR_OUT:.2f}s ({time.perf_counter() - t0:.1f}s)', flush=True)
 
 (OUT / ('candidates.json' if not ONLY else 'candidates-partial.json')).write_text(json.dumps({'negative_prompt': NEG, 'items': meta}, indent=2), encoding='utf-8')
