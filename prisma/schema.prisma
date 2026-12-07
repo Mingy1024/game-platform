@@ -47,6 +47,7 @@ model Player {
   officeEscapeBests OfficeEscapeBest[]
   mineDescentBests MineDescentBest[]
   monkSoupTowerBests MonkSoupTowerBest[]
+  eggCrepeFlipBests  EggCrepeFlipBest[]
 
   /// 每日排程刪掉 90 天沒玩的訪客
   @@index([kind, lastPlayedAt])
@@ -169,6 +170,28 @@ model MonkSoupTowerBest {
   /// 排行榜：分數由高到低、時間由短到長
   @@index([mode, score(sort: Desc), timeMs])
   @@map("monk_soup_tower_bests")
+}
+
+/// 早餐店翻蛋餅的最佳紀錄：歷史（period = all）與每一週（period = 那一週週一的台灣日期）各一列。
+/// 總分高、同分份數少、再同先達成的才換上；重送不會重複。不存每一份的內容
+model EggCrepeFlipBest {
+  playerId   String   @map("player_id")
+  player     Player   @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  /// all（歷史）或 YYYY-MM-DD（那一週的週一，台灣時間）
+  period     String
+  /// 總分
+  score      Int
+  /// 份數（同分時少的排前面）
+  dishes     Int
+  /// 操作方式：motion（甩手機）、hold（按住）、desktop（電腦）
+  input      String
+  /// 達成這個最佳的時間
+  achievedAt DateTime @map("achieved_at")
+
+  @@id([playerId, period])
+  /// 排行榜：總分由高到低、份數由少到多
+  @@index([period, score(sort: Desc), dishes])
+  @@map("egg_crepe_flip_bests")
 }
 
 /// 各遊戲的累計遊玩次數（所有玩家加總，介紹頁顯示）。只存遊戲代號與總數，不存玩家、IP、時間。

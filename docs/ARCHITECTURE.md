@@ -22,6 +22,7 @@ app/                      Nuxt 前端
   games/precise-stop/     Phaser 場景（scene.ts）、音效（sound.ts）、標籤（labels.ts）、共用（shared.ts）
   games/office-escape/    three.js 場景（scene.ts）、角色庫（characters.ts，設計稿 F1 移植）、音效（sound.ts）、共用（shared.ts）
   games/mine-descent/     Phaser 4 場景（scene.ts）、程式產生的 SVG 美術（art.ts）、音效（sound.ts）、共用（shared.ts）
+  games/egg-crepe-flip/   three.js 場景（scene.ts）、蛋餅網格與切段（crepe-model.ts）、音效（sound.ts）、共用（shared.ts）
   games/monk-soup-tower/  three.js 場景（scene.ts）、塔的程式建模（tower-model.ts）、和尚（monk-model.ts）、音效（sound.ts）、共用（shared.ts）
   layouts/default.vue     頁首、主要內容、頁尾
   middleware/locale-home.global.ts  首頁語言轉址（前端導航）
@@ -35,6 +36,9 @@ lib/                      與框架無關的 TypeScript（可直接單元測試�
   games/precise-stop/     物理、計分、路線、自動駕駛、紀錄、排行榜、成績代碼、分享卡
   games/office-escape/    固定路線與隨機、模擬（固定步長）、計分、自動駕駛、紀錄與同步（pending／inbox）、排行榜、成績代碼、分享卡
   games/mine-descent/     岩板產生（保證有路）、模擬（固定步長）、計分、自動駕駛、紀錄與同步（pending／inbox）、排行榜（最深／最高分）、成績代碼、分享卡
+  games/egg-crepe-flip/   翻面物理、熟度、計分、點單與催單（種子）、遊戲進行（session，60 Hz）、聲音對應、紀錄與同步（pending／inbox）、排行榜（本週／歷史）、成績代碼、分享卡
+  input/motion.ts         感測器權限、收不到資料判斷、甩動偵測（ShakeDetector）
+  render/low-fps.ts       低幀率偵測（0.5 秒一窗平均）
   games/monk-soup-tower/  版型與地面判定（破洞、腐板、欄杆）、路線平滑與速度表、湯面模擬（60 Hz）、計分、鏡頭與投影、找路與自動駕駛（drive.ts）、塔的共用幾何（geometry.ts，畫面與碰撞同一份）、墜落物理（fall.ts）、紀錄與同步、排行榜（固定關卡）、成績代碼、分享卡
   i18n/                   七種語言（locales.ts）與字典（dictionaries/）
   flags.ts                功能開關（建置時決定）
@@ -53,7 +57,7 @@ migrations/               D1 migrations（0001–0005），由 wrangler 套用
 generated/prisma/         Prisma Client（自動產生，不手改）
 scripts/                  check-site-url、db-migration、fetch-share-fonts
 tests/e2e/                Playwright 測試與假的 Google（fake-google.mjs）
-public/games/             遊戲素材（precise-stop/、office-escape/、mine-descent/、monk-soup-tower/）
+public/games/             遊戲素材（precise-stop/、office-escape/、mine-descent/、monk-soup-tower/、egg-crepe-flip/）
 docs/                     文件（acceptance/、dev/、sound/、plans/）
 wrangler.jsonc            Cloudflare 設定（D1、限流、排程、靜態資源）
 ```
@@ -71,9 +75,9 @@ wrangler.jsonc            Cloudflare 設定（D1、限流、排程、靜態資�
 | `ui/` | `AppButton`、`Chip`、`Banner`（ok／error／info）、`StatGrid`、`ConfirmBox`、`ToggleSwitch`、`AdSlot`、`ErrorCartridge`、`PlayCount` |
 | `catalog/` | `GameCartridge`（auto／list／row／cover 卡匣）、`GameGrid`、`FeaturedGame`、`CategoryFilter`、`CategoryNav`、`CatalogBrowser`、`HotTable` |
 | `intro/` | `GameIntroLayout`（介紹頁骨架）、`StartBoard`、`ModeRow`、`BoardStats`、`BoardList`、`DepartButton`、`RecordsShell`、`HowToSteps`、`ScoringTable`、`FaqList`、`SharedBanner` |
-| `rank/` | `RankScopes`、`RankList`、`MyRankRow`、`RankStatus`、`GuestBadge`（四款全站排行共用） |
+| `rank/` | `RankScopes`、`RankList`、`MyRankRow`、`RankStatus`、`GuestBadge`（五款全站排行共用） |
 | `account/` | `AccountCard`、`BestRecordCard`、`RecordPanels`、`RecordsAccount`、`LoginButton`… |
-| `game/` | `ShareSheet`（分享成績）、`ConsentPrompt`（歐盟上榜詢問）、`PrefSwitch`（音效／音樂開關），四款遊戲共用 |
+| `game/` | `ShareSheet`（分享成績）、`ConsentPrompt`（歐盟上榜詢問）、`PrefSwitch`（音效／音樂開關），五款遊戲共用 |
 
 ## 頁面產生方式
 
@@ -126,6 +130,10 @@ wrangler.jsonc            Cloudflare 設定（D1、限流、排程、靜態資�
 | POST `/api/games/monk-soup-tower/records/sync` | `…/records/sync.post.ts` | Google／訪客／建立訪客 | 合併本機最佳（分數高、同分時間短；重送冪等） |
 | GET `/api/games/monk-soup-tower/leaderboard?scope=fixed` | `…/leaderboard/index.get.ts` | 無 | 固定關卡前 100 名，邊緣快取 60 秒 |
 | GET `/api/games/monk-soup-tower/leaderboard/me` | `…/leaderboard/me.get.ts` | Google／訪客 | 自己的名次 |
+| GET `/api/games/egg-crepe-flip/records` | `server/api/games/egg-crepe-flip/records/index.get.ts` | Google／訪客 | 讀帳號紀錄（只讀） |
+| POST `/api/games/egg-crepe-flip/records/sync` | `…/records/sync.post.ts` | Google／訪客／建立訪客 | 合併本機最佳（歷史與達成那一週各自取高，同分份數少；重送冪等） |
+| GET `/api/games/egg-crepe-flip/leaderboard?scope=week\|all` | `…/leaderboard/index.get.ts` | 無 | 本週／歷史前 100 名，邊緣快取 60 秒（key 含週期） |
+| GET `/api/games/egg-crepe-flip/leaderboard/me` | `…/leaderboard/me.get.ts` | Google／訪客 | 自己的名次 |
 | GET `/api/play-count/<slug>` | `server/api/play-count/[slug].get.ts` | 無 | 累計遊玩次數 `{ count }`（只讀；`FEATURE_PLAY_COUNT` 關閉時 404） |
 | POST `/api/play-count/<slug>` | `…/[slug].post.ts` | 無（檢查 Origin） | 玩完一局 +1，內容 `{ runId }`；同一個代碼只加一次 |
 
@@ -173,6 +181,9 @@ PK `(player_id, mode)`；`mode` 為 `score`（最高分）／`depth`（最深公
 
 ### `monk_soup_tower_bests`
 PK `(player_id, mode)`；`mode` 為 `fixed`（固定關卡）／`random`（隨機模式）；`score`（0～1000）、`time_ms`（總時間）、`achieved_at`。索引 `(mode, score DESC, time_ms)`。分數高的較好、同分時間短的較好；不存湯量、溫度、路線，最高到達層數只存本機（見 `docs/plans/monk-soup-tower.md`）。規則改版時用新 migration 清空（0009 第 2 版、0010 第 3 版）。訪客併進帳號時 `mergeGuest` 一起併這張表。
+
+### `egg_crepe_flip_bests`
+PK `(player_id, period)`；`period` 為 `all`（歷史）或達成那一週的週一台灣日期；`score`、`dishes`（份數）、`input`（motion／hold／desktop）、`achieved_at`。分數高的較好，同分份數少、再同先達成。最多份數、最長連續只存本機（見 `docs/plans/archive/egg-crepe-flip.md`）。訪客併進帳號時 `mergeGuest` 一起併這張表。
 
 ### `play_counts`
 PK `game`（遊戲 slug）、`count`。各遊戲累計遊玩次數（所有玩家加總）。**只存遊戲代號與總數，不存玩家、IP、時間**；程式不直接改，由下面的觸發器加一（見 `docs/plans/play-count.md`）。

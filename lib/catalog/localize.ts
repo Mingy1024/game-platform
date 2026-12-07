@@ -20,6 +20,10 @@ export function localizeGame(game: GameManifest, dict: Dictionary): GameManifest
     const text = dict.monkSoupTower;
     return { ...game, title: text.title, summary: text.summary, tags: [...text.tags] };
   }
+  if (game.slug === "egg-crepe-flip") {
+    const text = dict.eggCrepeFlip;
+    return { ...game, title: text.title, summary: text.summary, tags: [...text.tags] };
+  }
   return game;
 }
 

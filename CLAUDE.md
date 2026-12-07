@@ -2,7 +2,7 @@
 
 ## 專案概述
 
-小小卡匣（game-platform）— 免下載、免登入的原創網頁小遊戲站，目前上線四款遊戲，支援七種語言。
+小小卡匣（game-platform）— 免下載、免登入的原創網頁小遊戲站，目前上線五款遊戲，支援七種語言。
 Nuxt 4（Vue 3、TypeScript）+ Tailwind 4 + Phaser 4，部署在 Cloudflare Workers（Nitro `cloudflare_module`），資料庫 Cloudflare D1 + Prisma 7。
 
 > 根目錄的 `AGENTS.md` 是給其他 AI 工具（例如 Codex）看的精簡版，內容與本檔一致；本專案已經移植到 Nuxt，不是 Next.js。

@@ -15,6 +15,7 @@ const records = useRecords();
 const escape = useEscapeRecords();
 const mine = useMineRecords();
 const monk = useMonkRecords();
+const crepe = useCrepeRecords();
 const dateKey = useClientValue(taiwanDateKey);
 const daily = computed(() => bestOf(records.value, "daily", dateKey.value));
 const hasAny = computed(
@@ -30,6 +31,11 @@ const monkHasAny = computed(() => monk.value.fixed !== null || monk.value.random
 const monkStats = computed(() => [
   { label: "固定關卡", value: number(monk.value.fixed?.score ?? null), testId: "me-monk-fixed" },
   { label: "隨機模式", value: number(monk.value.random?.score ?? null), testId: "me-monk-random" },
+]);
+const crepeHasAny = computed(() => crepe.value.best !== null);
+const crepeStats = computed(() => [
+  { label: "最佳總分", value: number(crepe.value.best?.score ?? null), testId: "me-crepe-best" },
+  { label: "最多份數", value: crepe.value.mostDishes === null ? "—" : `${formatNumber(crepe.value.mostDishes, "zh-TW")} 份`, testId: "me-crepe-dishes" },
 ]);
 const escapeStats = computed(() => [
   { label: "今日最佳", value: number(todayBest(escape.value)), testId: "me-escape-daily" },
@@ -53,7 +59,7 @@ const stats = computed(() => [
       <Icon name="trophy" :size="22" class="text-hl" />
       最佳紀錄
     </h2>
-    <div v-if="hasAny || escapeHasAny || mineHasAny || monkHasAny" class="grid grid-cols-1 gap-3.5 md:grid-cols-2">
+    <div v-if="hasAny || escapeHasAny || mineHasAny || monkHasAny || crepeHasAny" class="grid grid-cols-1 gap-3.5 md:grid-cols-2">
       <BestRecordCard
         v-if="hasAny"
         to="/games/precise-stop"
@@ -85,6 +91,14 @@ const stats = computed(() => [
         :title="t.monkSoupTower.title"
         :stats="monkStats"
         data-testid="me-bests-monk-soup-tower"
+      />
+      <BestRecordCard
+        v-if="crepeHasAny"
+        to="/games/egg-crepe-flip"
+        icon="star"
+        :title="t.eggCrepeFlip.title"
+        :stats="crepeStats"
+        data-testid="me-bests-egg-crepe-flip"
       />
     </div>
     <Banner v-else tone="info" data-testid="me-bests-empty">還沒有紀錄。完成一局之後，每款遊戲的最佳成績會留在這裡。</Banner>

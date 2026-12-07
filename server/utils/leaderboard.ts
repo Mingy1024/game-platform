@@ -17,6 +17,13 @@ import {
   type Scope as MonkScope,
   type TopResponse as MonkTopResponse,
 } from "@/lib/games/monk-soup-tower/leaderboard";
+import {
+  periodOf as crepePeriodOf,
+  type MineResponse as CrepeMineResponse,
+  type Scope as CrepeScope,
+  type TopResponse as CrepeTopResponse,
+} from "@/lib/games/egg-crepe-flip/leaderboard";
+import { isInputKind, type InputKind } from "@/lib/games/egg-crepe-flip/config";
 
 /**
  * 精準停車的全站排行查詢（設計稿第 14.1、14.3 節）。直接用 D1 的 SQL：
@@ -198,4 +205,65 @@ export async function readMonkMine(db: D1Database, scope: MonkScope, playerId: s
   if (!row || row.score === null) return { rank: null, score: null, timeMs: null, total, toTop100: null };
   const rank = row.ahead + 1;
   return { rank, score: row.score, timeMs: row.time_ms, total, toTop100: pointsToTop(row.score, rank, row.hundredth) };
+}
+
+/**
+ * 早餐店翻蛋餅的前 100 名與自己的名次（T1–T6）。兩張榜：本週（period = 這週週一）與歷史（period = all）。
+ * 排序：總分高的在前、同分份數少的在前、再同先達成的在前（T2）。回應不帶玩家 ID 或個人資料（T4）。
+ */
+type CrepeSqlRow = TopSqlRow & { dishes: number; input: string };
+const inputOf = (value: string): InputKind => (isInputKind(value) ? value : "hold");
+
+export async function readCrepeTop(db: D1Database, scope: CrepeScope, now: number): Promise<CrepeTopResponse> {
+  const period = crepePeriodOf(scope, now);
+  const [rows, count] = await db.batch([
+    db
+      .prepare(
+        `SELECT e.player_id, e.score, e.dishes, e.input, e.achieved_at, p.kind, p.nick_adj, p.nick_noun, p.nick_num, p.nick_custom
+         FROM egg_crepe_flip_bests e JOIN players p ON p.id = e.player_id
+         WHERE e.period = ?
+         ORDER BY e.score DESC, e.dishes ASC, e.achieved_at ASC, e.player_id ASC LIMIT ${TOP_LIMIT}`,
+      )
+      .bind(period),
+    db.prepare("SELECT COUNT(*) AS total FROM egg_crepe_flip_bests WHERE period = ?").bind(period),
+  ]);
+  const total = ((count!.results[0] as { total?: number } | undefined)?.total ?? 0) as number;
+  return {
+    scope,
+    period,
+    total,
+    rows: (rows!.results as CrepeSqlRow[]).map((row, index) => ({
+      rank: index + 1,
+      nick: { adj: row.nick_adj, noun: row.nick_noun, num: row.nick_num, custom: row.nick_custom },
+      guest: row.kind === "guest",
+      score: row.score,
+      dishes: row.dishes,
+      input: inputOf(row.input),
+      achievedAt: new Date(row.achieved_at).toISOString(),
+      color: avatarColor(row.player_id),
+    })),
+  };
+}
+
+export async function readCrepeMine(db: D1Database, scope: CrepeScope, playerId: string, now: number): Promise<CrepeMineResponse> {
+  const period = crepePeriodOf(scope, now);
+  const row = await db
+    .prepare(
+      `WITH e AS (SELECT player_id, score, dishes, achieved_at FROM egg_crepe_flip_bests WHERE period = ?),
+            me AS (SELECT score, dishes, achieved_at FROM e WHERE player_id = ?)
+       SELECT
+         (SELECT score FROM me) AS score,
+         (SELECT dishes FROM me) AS dishes,
+         (SELECT COUNT(*) FROM e, me WHERE e.score > me.score
+            OR (e.score = me.score AND (e.dishes < me.dishes
+              OR (e.dishes = me.dishes AND (e.achieved_at < me.achieved_at OR (e.achieved_at = me.achieved_at AND e.player_id < ?)))))) AS ahead,
+         (SELECT COUNT(*) FROM e) AS total,
+         (SELECT score FROM e ORDER BY score DESC, dishes ASC, achieved_at ASC, player_id ASC LIMIT 1 OFFSET ${TOP_LIMIT - 1}) AS hundredth`,
+    )
+    .bind(period, playerId, playerId)
+    .first<{ score: number | null; dishes: number | null; ahead: number; total: number; hundredth: number | null }>();
+  const total = row?.total ?? 0;
+  if (!row || row.score === null) return { rank: null, score: null, dishes: null, total, toTop100: null };
+  const rank = row.ahead + 1;
+  return { rank, score: row.score, dishes: row.dishes, total, toTop100: pointsToTop(row.score, rank, row.hundredth) };
 }

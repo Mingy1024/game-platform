@@ -295,6 +295,27 @@
   --office-steel: #c9ced6; /* 搭電梯轉場的不鏽鋼門 */
   --office-steel-deep: #8d949e;
 
+  /* ===== 11b. 早餐店翻蛋餅（晨光奶油＋番茄紅印章） ===== */
+
+  --crepe-wood: #2b1a10; /* 早餐店木頭褐：半透明膠囊、結算底 */
+  --crepe-wood-soft: #3a2516;
+  --crepe-cream: #fff8e8; /* 晨光奶油：深底上的字 */
+  --crepe-dim: #e8d2b4; /* 深底上的次要字 */
+  --crepe-paper: #fffdf6; /* 點單紙條、印章框 */
+  --crepe-ink: #3a2012; /* 紙上的字 */
+  --crepe-sub: #8a6a52;
+  --crepe-line: #d8c4aa; /* 紙條虛線 */
+  --crepe-red: #d6452b; /* 分數牌、印章、主要按鈕 */
+  --crepe-red-deep: #9c2a16;
+  --crepe-egg: #f6c343; /* 蛋黃：力道弧、連續加成、結算數字 */
+  --crepe-porcelain: #ffffff; /* 計時白瓷盤 */
+  --crepe-porcelain-rim: #efe6d6;
+  --crepe-fire-off: #e2d6c4;
+  --crepe-fire-hot: #ffcf4a;
+  --crepe-fire-deep: #e8501f;
+  --crepe-counter: #efe3cc; /* 背景圖還沒載入時的檯面色 */
+  --crepe-shadow: #000000;
+
   /* ===== 12. 遊戲共用的其他半透明基色 ===== */
 
   --stage-chip-base: #141820;

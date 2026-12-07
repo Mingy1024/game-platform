@@ -2,6 +2,9 @@ import type { ShallowRef } from "vue";
 import { retryAccountSync as retryMineSync } from "@/lib/games/mine-descent/account-sync";
 import { EMPTY_RECORDS as EMPTY_MINE_RECORDS, readRecords as readMineRecords, subscribeRecords as subscribeMineRecords } from "@/lib/games/mine-descent/records-store";
 import type { Records as MineRecords } from "@/lib/games/mine-descent/records";
+import { retryAccountSync as retryCrepeSync } from "@/lib/games/egg-crepe-flip/account-sync";
+import { EMPTY_RECORDS as EMPTY_CREPE_RECORDS, readRecords as readCrepeRecords, subscribeRecords as subscribeCrepeRecords } from "@/lib/games/egg-crepe-flip/records-store";
+import type { Records as CrepeRecords } from "@/lib/games/egg-crepe-flip/records";
 import { retryAccountSync as retryMonkSync } from "@/lib/games/monk-soup-tower/account-sync";
 import { EMPTY_RECORDS as EMPTY_MONK_RECORDS, readRecords as readMonkRecords, subscribeRecords as subscribeMonkRecords } from "@/lib/games/monk-soup-tower/records-store";
 import type { Records as MonkRecords } from "@/lib/games/monk-soup-tower/records";
@@ -89,6 +92,12 @@ export function useMineRecords() {
 export function useMonkRecords() {
   onMounted(retryMonkSync);
   return useExternalStore<MonkRecords>(subscribeMonkRecords, readMonkRecords, EMPTY_MONK_RECORDS);
+}
+
+/** 早餐店翻蛋餅的本機（或帳號）紀錄：介紹頁、結算、/me 共用 */
+export function useCrepeRecords() {
+  onMounted(retryCrepeSync);
+  return useExternalStore<CrepeRecords>(subscribeCrepeRecords, readCrepeRecords, EMPTY_CREPE_RECORDS);
 }
 
 /** 開發版可以用 localStorage 暫時打開版位（正式版一律不看） */

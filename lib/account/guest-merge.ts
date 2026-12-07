@@ -70,6 +70,18 @@ export async function mergeGuest(d1: D1Database, guestId: string, accountId: str
                AND excluded.achieved_at < monk_soup_tower_bests.achieved_at)`,
       )
       .bind(accountId, guestId),
+    // 早餐店翻蛋餅：歷史與每一週各取最佳（總分高、同分份數少、再同先達成的）
+    d1
+      .prepare(
+        `INSERT INTO egg_crepe_flip_bests (player_id, period, score, dishes, input, achieved_at)
+         SELECT ?1, period, score, dishes, input, achieved_at FROM egg_crepe_flip_bests WHERE player_id = ?2 AND ${isGuest}
+         ON CONFLICT (player_id, period) DO UPDATE SET score = excluded.score, dishes = excluded.dishes, input = excluded.input, achieved_at = excluded.achieved_at
+         WHERE excluded.score > egg_crepe_flip_bests.score
+           OR (excluded.score = egg_crepe_flip_bests.score AND excluded.dishes < egg_crepe_flip_bests.dishes)
+           OR (excluded.score = egg_crepe_flip_bests.score AND excluded.dishes = egg_crepe_flip_bests.dishes
+               AND excluded.achieved_at < egg_crepe_flip_bests.achieved_at)`,
+      )
+      .bind(accountId, guestId),
     d1.prepare("DELETE FROM players WHERE id = ?1 AND kind = 'guest'").bind(guestId),
   ]);
 }

@@ -50,7 +50,7 @@ test("A3 首頁主推區有遊戲卡匣插圖（2026-11-29 小小卡匣改版：
 test("I1 首頁的開始鈕、遊戲卡都先進介紹頁，不會直接開始", async ({ page }) => {
   const featured = 'section[aria-labelledby="featured-title"]';
   // 首頁主打是和尚端湯上塔（2026-11-28 第 9 題）；遊戲卡用精準停車
-  const FEATURED = "/games/monk-soup-tower";
+  const FEATURED = "/games/egg-crepe-flip";
   const entries: [string, string][] = [
     [`${featured} a[href="${FEATURED}"]`, FEATURED],
     [`main a[href="${GAME}"]:not(${featured} a)`, GAME],

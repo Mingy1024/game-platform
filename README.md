@@ -1,6 +1,6 @@
 # 小小卡匣（game-platform）
 
-免下載、免登入的原創網頁小遊戲站。目前上線一款「精準停車」，支援七種語言。
+免下載、免登入的原創網頁小遊戲站。目前上線五款：精準停車、下班逃離辦公室、礦坑大逃亡、和尚端湯上塔、早餐店翻蛋餅，支援七種語言。
 
 - 網站：[Nuxt 4](https://nuxt.com)（Vue 3、TypeScript、`<script setup>`），樣式用 Tailwind CSS 4
 - 遊戲：[Phaser 4](https://phaser.io)，玩家按下「出發」才下載

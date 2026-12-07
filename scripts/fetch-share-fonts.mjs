@@ -37,10 +37,14 @@ function cardText(locale, d) {
   // 和尚端湯上塔的成績圖：標題、模式、塔號、湯量／溫度／時間與溫度的說法、邀請文案
   const monk = d.monkSoupTower;
   const monkText = [monk.title, ...Object.values(monk.modes), monk.final.seed, monk.final.seconds, ...Object.values(monk.bands), ...Object.values(monk.card), "#℃SABC"];
+  // 早餐店翻蛋餅的成績圖：標題、份數與完美那一行、最長連續、本週名次、邀請文案
+  const crepe = d.eggCrepeFlip;
+  const crepeText = [crepe.title, ...Object.values(crepe.card), "#"];
   return [
     ...officeText,
     ...mineText,
     ...monkText,
+    ...crepeText,
     d.brand,
     game.title,
     game.modes.daily,

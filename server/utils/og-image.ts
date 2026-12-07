@@ -6,6 +6,8 @@ import { decodeRun as decodeMineRun } from "@/lib/games/mine-descent/share-code"
 import { MINE_CARD_HERO, cardTree as mineCardTree } from "@/lib/games/mine-descent/share/card";
 import { decodeRun as decodeMonkRun } from "@/lib/games/monk-soup-tower/share-code";
 import { MONK_CARD_HERO, cardTree as monkCardTree } from "@/lib/games/monk-soup-tower/share/card";
+import { decodeRun as decodeCrepeRun } from "@/lib/games/egg-crepe-flip/share-code";
+import { CREPE_CARD_HERO, cardTree as crepeCardTree } from "@/lib/games/egg-crepe-flip/share/card";
 import { decodeRun as decodeOfficeRun } from "@/lib/games/office-escape/share-code";
 import { OFFICE_CARD_HERO, cardTree as officeCardTree } from "@/lib/games/office-escape/share/card";
 import { decodeRun } from "@/lib/games/precise-stop/share-code";
@@ -108,13 +110,16 @@ export async function cardResponse(
   const office = slug === "office-escape" ? decodeOfficeRun(code) : null;
   const mine = slug === "mine-descent" ? decodeMineRun(code) : null;
   const monk = slug === "monk-soup-tower" ? decodeMonkRun(code) : null;
-  if (!precise && !office && !mine && !monk) return new Response("Not found", { status: 404 });
-  const heroFile = monk ? MONK_CARD_HERO : mine ? MINE_CARD_HERO : office ? OFFICE_CARD_HERO : "hero.jpg";
+  const crepe = slug === "egg-crepe-flip" ? decodeCrepeRun(code) : null;
+  if (!precise && !office && !mine && !monk && !crepe) return new Response("Not found", { status: 404 });
+  const heroFile = crepe ? CREPE_CARD_HERO : monk ? MONK_CARD_HERO : mine ? MINE_CARD_HERO : office ? OFFICE_CARD_HERO : "hero.jpg";
   const [fonts, hero] = await Promise.all([loadFonts(read), loadHero(heroFile, read), ready()]);
   // satori 的型別是 React 元素；這裡給的是同樣形狀的純物件
   const tree = precise
     ? cardTree(precise, locale, hero)
-    : monk
+    : crepe
+      ? crepeCardTree(crepe, locale, hero)
+      : monk
       ? monkCardTree(monk, locale, hero)
       : mine
         ? mineCardTree(mine, locale, hero)

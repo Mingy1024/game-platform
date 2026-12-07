@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { sharedBanner as crepeBanner, sharedMetadata as crepeMetadata } from "@/lib/games/egg-crepe-flip/meta";
 import { sharedBanner as mineBanner, sharedMetadata as mineMetadata } from "@/lib/games/mine-descent/meta";
 import { sharedBanner as monkBanner, sharedMetadata as monkMetadata } from "@/lib/games/monk-soup-tower/meta";
 import { sharedBanner as officeBanner, sharedMetadata as officeMetadata } from "@/lib/games/office-escape/meta";
@@ -10,11 +11,14 @@ import type { Locale } from "@/lib/i18n/locales";
  * 代碼是任意值，所以這一頁在請求時才產生（不預先產生）。代碼無效時就是一般的介紹頁。
  */
 const { locale, slug, code } = defineProps<{ locale: Locale; slug: string; code: string }>();
+const crepe = slug === "egg-crepe-flip";
 const monk = slug === "monk-soup-tower";
 const mine = slug === "mine-descent";
 const office = slug === "office-escape";
 usePageMeta(
-  monk
+  crepe
+    ? crepeMetadata(locale, slug, code)
+    : monk
     ? monkMetadata(locale, slug, code)
     : mine
       ? mineMetadata(locale, slug, code)
@@ -22,11 +26,16 @@ usePageMeta(
         ? officeMetadata(locale, slug, code)
         : preciseMetadata(locale, slug, code),
 );
-const banner = monk ? monkBanner(locale, code) : mine ? mineBanner(locale, code) : office ? officeBanner(locale, code) : preciseBanner(locale, code);
+const banner = crepe ? crepeBanner(locale, code) : monk ? monkBanner(locale, code) : mine ? mineBanner(locale, code) : office ? officeBanner(locale, code) : preciseBanner(locale, code);
 </script>
 
 <template>
-  <MonkSoupTowerPage v-if="monk" :locale="locale">
+  <EggCrepeFlipPage v-if="crepe" :locale="locale">
+    <template #banner>
+      <SharedBanner v-if="banner">{{ banner }}</SharedBanner>
+    </template>
+  </EggCrepeFlipPage>
+  <MonkSoupTowerPage v-else-if="monk" :locale="locale">
     <template #banner>
       <MonkSharedBanner v-if="banner" :banner="banner" :code="code" />
     </template>
