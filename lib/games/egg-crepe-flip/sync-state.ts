@@ -1,5 +1,4 @@
-import { isInputKind } from "./config";
-import { dedupeBests, entryBetter, isAcceptable, weekOf, type BestEntry } from "./account-records";
+import { dedupeBests, entryBetter, isAcceptable, validEntry, weekOf, type BestEntry } from "./account-records";
 
 /**
  * 還沒存到帳號的最佳紀錄（待上傳）。伺服器只取最佳（總分高、同分份數少），所以不需要批次代碼、不需要追蹤「送出去的是哪一批」：
@@ -21,21 +20,11 @@ export type Inflight = { owner: string; bests: BestEntry[] };
 export type PendingState = { guestSyncId: string; bests: BestEntry[]; inflight?: Inflight | null };
 type Store = Pick<Storage, "getItem" | "setItem" | "removeItem" | "key" | "length">;
 
-const isEntry = (value: unknown): value is BestEntry => {
-  const e = value as Partial<BestEntry> | null;
-  return (
-    !!e &&
-    typeof e.score === "number" &&
-    Number.isInteger(e.score) &&
-    e.score >= 0 &&
-    typeof e.dishes === "number" &&
-    Number.isInteger(e.dishes) &&
-    e.dishes >= 1 &&
-    isInputKind(e.input) &&
-    typeof e.achievedAt === "number" &&
-    Number.isFinite(e.achievedAt)
-  );
-};
+/**
+ * 單筆格式與範圍：和伺服器同一套（validEntry）。讀 pending、inbox 時就濾掉，
+ * 不然一筆超出範圍的高分會在「每週取最佳」時擠掉同一週的有效成績，送出前才被丟掉，兩筆都沒送（Codex 審查第 3 輪）
+ */
+const isEntry = validEntry;
 
 /** 沒有存任何東西時，guestSyncId 要先決定好並存起來才送（同一次建立訪客只能用同一個代碼） */
 let memory: PendingState | null = null;
@@ -161,7 +150,7 @@ export function readInbox(store: Store | null): { batch: BestEntry[]; keys: stri
   const all: BestEntry[] = [];
   // 記憶體裡的候選：key 記下這次收了幾筆，收走時只移除這幾筆（收的期間新增的留著）
   if (memoryInbox.length > 0) {
-    all.push(...memoryInbox);
+    all.push(...memoryInbox.filter(isEntry));
     keys.push(`${MEMORY_KEY}${memoryInbox.length}`);
   }
   if (!store) return { batch: dedupeBests(all), keys };

@@ -263,7 +263,7 @@ export async function readCrepeMine(db: D1Database, scope: CrepeScope, playerId:
     .bind(period, playerId, playerId)
     .first<{ score: number | null; dishes: number | null; ahead: number; total: number; hundredth: number | null }>();
   const total = row?.total ?? 0;
-  if (!row || row.score === null) return { rank: null, score: null, dishes: null, total, toTop100: null };
+  if (!row || row.score === null) return { period, rank: null, score: null, dishes: null, total, toTop100: null };
   const rank = row.ahead + 1;
-  return { rank, score: row.score, dishes: row.dishes, total, toTop100: pointsToTop(row.score, rank, row.hundredth) };
+  return { period, rank, score: row.score, dishes: row.dishes, total, toTop100: pointsToTop(row.score, rank, row.hundredth) };
 }

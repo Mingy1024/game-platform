@@ -28,7 +28,8 @@ export class CrepeSound {
   private musicOn: boolean;
   private active = true;
   private disposed = false;
-  private timers = new Set<number>();
+  /** 排在未來播放、還沒播完的音效（重新開始時取消） */
+  private scheduled = new Set<AudioBufferSourceNode>();
   private readonly abort = new AbortController();
 
   constructor(muted: boolean, musicOn = true) {
@@ -107,22 +108,18 @@ export class CrepeSound {
     if (this.log.length > 50) this.log.shift();
     const buffer = this.buffers.get(name);
     if (!this.ctx || !this.sfxBus || !buffer || !this.active) return;
-    const start = () => {
-      if (!this.ctx || !this.sfxBus || this.disposed || !this.active) return;
-      const source = this.ctx.createBufferSource();
-      source.buffer = buffer;
-      const gain = this.ctx.createGain();
-      gain.gain.value = options.gain ?? 1;
-      source.connect(gain).connect(this.sfxBus);
-      source.start();
-    };
+    // 延遲的音效用 AudioContext 的時鐘排程：暫停時 context 停住，排好的聲音跟著停、繼續後照常播出
+    // （用 setTimeout 的話暫停期間到期、因為 inactive 被丟掉，Codex 審查第 1 輪）
+    const source = this.ctx.createBufferSource();
+    source.buffer = buffer;
+    const gain = this.ctx.createGain();
+    gain.gain.value = options.gain ?? 1;
+    source.connect(gain).connect(this.sfxBus);
     if (options.delay) {
-      const timer = window.setTimeout(() => {
-        this.timers.delete(timer);
-        start();
-      }, options.delay * 1000);
-      this.timers.add(timer);
-    } else start();
+      this.scheduled.add(source);
+      source.onended = () => this.scheduled.delete(source);
+    }
+    source.start(this.ctx.currentTime + (options.delay ?? 0));
   }
 
   /** 每一格更新滋滋聲 */
@@ -158,8 +155,14 @@ export class CrepeSound {
   }
 
   cancelScheduled() {
-    for (const timer of this.timers) window.clearTimeout(timer);
-    this.timers.clear();
+    for (const source of this.scheduled) {
+      try {
+        source.stop();
+      } catch {
+        // 已經停了
+      }
+    }
+    this.scheduled.clear();
   }
 
   dispose() {

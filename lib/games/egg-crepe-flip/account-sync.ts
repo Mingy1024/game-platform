@@ -16,7 +16,7 @@ import {
 import type { GuestInfo } from "@/lib/account/player";
 import { FLAGS } from "@/lib/flags";
 import { RULES_VERSION } from "./config";
-import { overlay, parseAccountRecords } from "./account-records";
+import { MAX_SYNC_BESTS, overlay, parseAccountRecords, validEntry } from "./account-records";
 import {
   adoptAccountRecords,
   clearLocalRecords,
@@ -49,6 +49,8 @@ export type SyncResult = "ok" | "failed" | "unauthorized" | "skipped";
 
 const RECORDS_URL = "/api/games/egg-crepe-flip/records";
 const MAX_ROUNDS = 3;
+/** 分批送出時最多再多跑幾輪（每輪 MAX_SYNC_BESTS 筆） */
+const MAX_DRAIN_ROUNDS = 10;
 
 let started = false;
 let running: Promise<SyncResult> | null = null;
@@ -148,11 +150,15 @@ async function round(): Promise<{ result: SyncResult; more: boolean }> {
   if (!collected) return { result: "failed", more: false };
   // 目標換了人：之前送給別人、還沒確認的那一批不再送（可能已經進了那個人的帳號，docs/plans/sync-hardening.md #1）
   let state = owner ? dropForeignInflight(collected, owner) : collected;
+  // 格式或範圍不對的（正常不會有）先丟掉：留著會讓每一批都被 400 拒絕（Codex 審查第 2 輪）
+  if (state.bests.some((e) => !validEntry(e))) state = { ...state, bests: state.bests.filter(validEntry) };
   if (state !== collected && !savePendingState(state)) {
     forgetPendingMemory();
     return { result: "failed", more: false };
   }
-  const sending = state.bests;
+  // 一次最多送 MAX_SYNC_BESTS 筆（伺服器上限）；待送的每週一筆，訪客好幾週不上榜會累積超過上限，
+  // 整批送會被 400 拒絕再整批丟掉（Codex 審查第 1 輪）。剩下的由 syncNow 的下一輪接著送
+  const sending = state.bests.slice(0, MAX_SYNC_BESTS);
   // 要送的 guestSyncId 一定要先存進瀏覽器才送：不然回應掉了、重送時會換一個代碼，建立出第二個訪客（T8）
   if (sending.length > 0 && target.kind === "new" && !savePendingState(state)) {
     forgetPendingMemory();
@@ -262,17 +268,23 @@ export function syncNow(): Promise<SyncResult> {
   }
   running = (async () => {
     let result: SyncResult = "skipped";
-    for (let i = 0; i < MAX_ROUNDS; i++) {
+    let more = false;
+    // 成功但還有沒送完的（一次最多 MAX_SYNC_BESTS 筆）：多跑幾輪送完，不算進失敗重試的次數（Codex 審查第 2 輪）
+    let limit = MAX_ROUNDS;
+    for (let i = 0; i < limit; i++) {
       again = false;
       const step = await withSyncLock(round);
       result = step.result;
+      more = result === "ok" && step.more;
+      if (more && i === limit - 1 && limit < MAX_ROUNDS + MAX_DRAIN_ROUNDS) limit += 1;
       // 這一輪的回應過期（skipped）時，如果期間有新的身分要求補跑（again），在次數上限內再跑一輪（Codex 審查第 3 輪）
       if (!currentTarget() || (result === "skipped" && !again) || (result === "unauthorized" && !again)) break;
       if (result === "skipped") continue;
       // 失敗時只有這段期間又有新的觸發（例如網路剛恢復）才再試，不然等下一次觸發
       if (result !== "ok" ? !again : !step.more && !again) break;
     }
-    return result;
+    // 跑完上限還有沒送的：不算 ok（登出提醒靠 ok 判斷「全部都存到帳號了」）
+    return result === "ok" && more ? "failed" : result;
   })().finally(() => {
     running = null;
   });

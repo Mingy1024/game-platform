@@ -189,7 +189,11 @@ function onEvents(events: SessionEvent[]) {
       showStamp(event.landing);
       if (!isFail(event.landing.verdict)) sound.play("plate.mp3", { delay: PLATE_SOUND_DELAY });
     }
-    if (event.type === "over") finishRun(event.result);
+    if (event.type === "over") {
+      // 時間到：畫面停在上盤途中，還沒播出的切段聲不要播（Codex 審查第 2 輪）
+      sound.cancelScheduled();
+      finishRun(event.result);
+    }
     for (const name of soundsFor(event)) sound.play(name);
   }
 }
@@ -456,6 +460,7 @@ const keyHints = computed(() => [
           :week-rank="weekRank"
           :account="dict.account"
           :base="base"
+          @joined="loadWeekRank(session)"
           @share="
             sharing = true;
             click();

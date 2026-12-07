@@ -6,8 +6,11 @@
 
 /** 固定時間步長（秒）：60 Hz */
 export const STEP = 1 / 60;
-/** 一格畫面最多推進幾秒（切回分頁時不要一次跳太多） */
-export const MAX_FRAME_SECONDS = 0.25;
+/**
+ * 一格畫面最多推進幾秒。切到背景時遊戲已經暫停，這個上限只防極端情況；
+ * 前景卡住 2 秒也照實際時間補算（固定步長），倒數不會變慢、一局不會被拉長（Codex 審查第 3 輪）
+ */
+export const MAX_FRAME_SECONDS = 5;
 
 /** 規則版本：成績代碼與同步請求都帶著，之後改規則時舊資料分得出來 */
 export const RULES_VERSION = 1 as const;

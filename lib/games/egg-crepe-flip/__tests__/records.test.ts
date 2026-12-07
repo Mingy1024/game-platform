@@ -14,7 +14,7 @@ import { applyRun, emptyRecords, loadRecords, mergeLocal, mergeRecords, parseRec
 import { decodeRun, encodeRun, validRun, type SharedRun } from "../share-code";
 import { cardTree } from "../share/card";
 import { AUDIO_READY, SOUND_FILES, sizzleMix, soundsFor } from "../sound-mix";
-import { addToInbox, loadPending, parsePending, readInbox, removeConfirmed, removeInbox, savePending, withBests } from "../sync-state";
+import { PENDING_KEY, addToInbox, loadPending, parsePending, readInbox, removeConfirmed, removeInbox, savePending, withBests } from "../sync-state";
 
 const DAY = 86_400_000;
 /** 2026-12-09（週三）台灣時間中午 */
@@ -165,6 +165,15 @@ describe("P 帳號同步", () => {
     removeInbox(store, inbox.keys);
     expect(readInbox(store).keys).toHaveLength(0);
   });
+  it("超出範圍的高分（6 份 901 分）讀取時就濾掉，不會擠掉同一週有效的 500 分（Codex 審查第 3 輪）", () => {
+    const store = memory();
+    const bad = entry(901, 6);
+    store.setItem(PENDING_KEY, JSON.stringify({ guestSyncId: "sync-id-123", bests: [bad] }));
+    expect(loadPending(store, () => "x").bests).toHaveLength(0);
+    addToInbox(store, [bad], "b1");
+    addToInbox(store, [entry(500, 6)], "b2");
+    expect(readInbox(store).batch.map((e) => e.score)).toEqual([500]);
+  });
 });
 
 describe("P7 P10 T 伺服器資料表與排行", () => {
@@ -196,9 +205,9 @@ describe("P7 P10 T 伺服器資料表與排行", () => {
     expect(week).toMatchObject({ period: "2026-12-07", total: 2 });
     expect(week.rows.map((r) => r.score)).toEqual([900, 500]);
     const mine = await readCrepeMine(d1, "all", "a", NOW);
-    expect(mine).toMatchObject({ rank: 4, score: 900, dishes: 10, total: 4 });
+    expect(mine).toMatchObject({ period: "all", rank: 4, score: 900, dishes: 10, total: 4 });
     expect(parseMine(mine)).not.toBeNull();
-    expect(await readCrepeMine(d1, "week", "b", NOW)).toMatchObject({ rank: null, score: null, total: 2 });
+    expect(await readCrepeMine(d1, "week", "b", NOW)).toMatchObject({ period: "2026-12-07", rank: null, score: null, total: 2 });
   });
   it("T5 快取路徑帶規則版本與期間；範圍只有 week、all", () => {
     expect(SCOPES).toEqual(["week", "all"]);

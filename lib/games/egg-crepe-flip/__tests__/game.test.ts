@@ -216,6 +216,12 @@ describe("C 判定與計分", () => {
     expect(dishPoints(92, 3)).toBe(110);
     expect(verdictOf(92)).toBe("great");
   });
+  it("前景卡住 2 秒：下一格照實際時間補算，倒數不變慢（Codex 審查第 3 輪）", () => {
+    const s = new EggCrepeSession("hold", 8);
+    s.press();
+    s.update(2000);
+    expect(s.snapshot().timeLeft).toBeCloseTo(88, 1);
+  });
   it("C11 一局 90 秒；第一次按下才開始倒數；上盤 3.4 秒、失敗 1.3 秒都計時", () => {
     const s = new EggCrepeSession("hold", 8);
     advance(s, 3);

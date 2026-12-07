@@ -35,6 +35,9 @@ async function loadTop(target: Scope) {
   tops.value = { ...tops.value, [target]: "loading" };
   const result = await fetchTop(target);
   tops.value = { ...tops.value, [target]: result ?? "error" };
+  // 反過來：名次比前 100 名舊就重讀名次
+  const own = mine.value;
+  if (result && target === scope.value && own && typeof own === "object" && own.period < result.period) void loadMine();
 }
 
 const top = computed(() => tops.value[scope.value]);
@@ -57,6 +60,11 @@ async function loadMine() {
   const who = identity.value;
   const ticket = ++mineTicket;
   if (!who) return;
+  // 跨過週一後才重讀名次（例如另一分頁剛同步成績）：前 100 名也換成這一週的，不會一張上週的榜配本週的名次（Codex 審查第 2 輪）
+  if (outdated(scope.value)) {
+    expanded.value = false;
+    void loadTop(scope.value);
+  }
   mine.value = "loading";
   const result = await fetchMine(scope.value, who.id);
   if (ticket !== mineTicket) return;
@@ -67,6 +75,9 @@ async function loadMine() {
     return;
   }
   mine.value = result;
+  // 兩支請求剛好分在週界兩邊：前 100 名比名次舊就重讀前 100 名（Codex 審查第 3 輪）
+  const current = tops.value[scope.value];
+  if (result && typeof current === "object" && current.period < result.period) void loadTop(scope.value);
 }
 
 /** 讀過的前 100 名已經不是現在的期間（跨過午夜、換週） */

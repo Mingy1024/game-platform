@@ -29,7 +29,7 @@ type Snapshot = {
 };
 type Hook = {
   session: { autopilot: boolean; timeScale: number; input: string; snapshot(): Snapshot; press(): boolean; release(): boolean; flip(p: number): boolean; cancelHold(): void };
-  scene: { stats: { calls: number; triangles: number; shadows: boolean; pixelRatio: number; smoke: number; pieces: number } };
+  scene: { stats: { calls: number; triangles: number; shadows: boolean; pixelRatio: number; smoke: number; pieces: number; crepe: boolean } };
   sound: { log: { name: string }[]; state: Record<string, unknown> & { active: boolean } };
   input: { value: string };
 };
@@ -992,5 +992,65 @@ test.describe("CPU 降速", () => {
     await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
     console.log(`N4 平均 ${fps.toFixed(1)} fps`);
     expect(fps).toBeGreaterThanOrEqual(30);
+  });
+});
+
+test.describe("Codex 審查", () => {
+  test("P8 待送累積超過一次的上限（9 週＋這一局）：分批送出、每批 ≤ 8 筆、全部 200，不會整批被丟掉", async ({ browser }, info) => {
+    test.skip(info.project.name !== "desktop", "電腦測");
+    const context = await newBrowser(browser);
+    const page = await hydratedPage(context);
+    const batches: { size: number; status: number }[] = [];
+    page.on("response", async (response) => {
+      if (!response.url().includes(`${RECORDS}/sync`)) return;
+      const body = JSON.parse(response.request().postData() ?? "{}") as { bests?: unknown[] };
+      batches.push({ size: body.bests?.length ?? 0, status: response.status() });
+    });
+    await page.goto(GAME);
+    await page.evaluate(() => {
+      const week = 7 * 86_400_000;
+      const bests = Array.from({ length: 9 }, (_, i) => ({ score: 100 + i, dishes: 3, input: "hold", achievedAt: Date.now() - (i + 1) * week }));
+      localStorage.setItem("game-station:egg-crepe-flip:pending:v1", JSON.stringify({ guestSyncId: `seed-${Date.now().toString(36)}`, bests }));
+    });
+    await page.reload();
+    await enter(page);
+    await playToFinal(page);
+    await expect.poll(() => batches.reduce((sum, b) => sum + b.size, 0), { timeout: 20_000 }).toBe(10);
+    expect(batches.every((b) => b.size <= 8 && b.status === 200), JSON.stringify(batches)).toBe(true);
+    const left = await page.evaluate(() => (JSON.parse(localStorage.getItem("game-station:egg-crepe-flip:pending:v1") ?? "{}") as { bests?: unknown[] }).bests?.length ?? 0);
+    expect(left).toBe(0);
+    await context.close();
+  });
+
+  test("第一份飛出鍋外、掉出畫面後重新開始：新一局的蛋餅看得到", async ({ page }) => {
+    await enter(page);
+    // 前 3 份最重是玉米 1.10：力道 1.5 → k ≥ 1.36，原味、蔥花一定飛出，玉米可能轉過頭；抽到玉米就重開
+    for (let i = 0; i < 10 && (await snap(page)).order.flavor === "corn"; i++) {
+      await page.keyboard.press("Escape");
+      await page.getByTestId("restart-button").click();
+    }
+    expect((await snap(page)).order.flavor).not.toBe("corn");
+    await page.evaluate(() => window.__eggCrepeFlip.session.flip(1.5));
+    await expect.poll(async () => (await snap(page)).landing?.verdict ?? null, { timeout: 10_000 }).toBe("out");
+    await expect.poll(() => page.evaluate(() => window.__eggCrepeFlip.scene.stats.crepe), { timeout: 5000 }).toBe(false);
+    await page.keyboard.press("Escape");
+    await page.getByTestId("restart-button").click();
+    await expect.poll(() => page.evaluate(() => window.__eggCrepeFlip.scene.stats.crepe), { timeout: 5000 }).toBe(true);
+  });
+
+  test("上盤途中關掉減少動態效果：照常走完上盤、換下一份，沒有錯誤", async ({ browser }, info) => {
+    test.skip(info.project.name !== "desktop", "電腦測");
+    const context = await browser.newContext({ reducedMotion: "reduce", extraHTTPHeaders: { "cf-connecting-ip": randomIp() } });
+    const page = await hydratedPage(context);
+    const problems = watchConsole(page);
+    await enter(page);
+    await page.evaluate(() => (window.__eggCrepeFlip.session.autopilot = true));
+    await expect.poll(() => page.evaluate(() => window.__eggCrepeFlip.scene.stats.pieces), { timeout: 30_000 }).toBe(5);
+    const no = (await snap(page)).order.no;
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await expect(page.getByTestId("game-stage")).toHaveAttribute("data-reduced-motion", "false");
+    await expect.poll(async () => (await snap(page)).order.no, { timeout: 10_000 }).toBe(no + 1);
+    expect(problems).toEqual([]);
+    await context.close();
   });
 });

@@ -11,7 +11,7 @@ import { CrepeModel } from "./crepe-model";
  * 場景是遊戲的時鐘：每一格呼叫 tick(毫秒) 推進 session、拿回最新的 snapshot 來畫。
  * 畫面只讀 snapshot，不影響判定（G12）。
  */
-export type SceneStats = { calls: number; triangles: number; shadows: boolean; pixelRatio: number; smoke: number; pieces: number };
+export type SceneStats = { calls: number; triangles: number; shadows: boolean; pixelRatio: number; smoke: number; pieces: number; crepe: boolean };
 
 export type SceneHandle = {
   destroy(): void;
@@ -43,9 +43,9 @@ export function createScene(options: SceneOptions): SceneHandle {
   } catch (error) {
     console.error(error);
     queueMicrotask(options.onError);
-    return { destroy() {}, refresh() {}, setReducedMotion() {}, stats: { calls: 0, triangles: 0, shadows: false, pixelRatio: 1, smoke: 0, pieces: 0 } };
+    return { destroy() {}, refresh() {}, setReducedMotion() {}, stats: { calls: 0, triangles: 0, shadows: false, pixelRatio: 1, smoke: 0, pieces: 0, crepe: false } };
   }
-  const stats: SceneStats = { calls: 0, triangles: 0, shadows: true, pixelRatio: 1, smoke: 0, pieces: 0 };
+  const stats: SceneStats = { calls: 0, triangles: 0, shadows: true, pixelRatio: 1, smoke: 0, pieces: 0, crepe: true };
   stats.pixelRatio = Math.min(QUALITY.maxRatio, window.devicePixelRatio || 1);
   renderer.setPixelRatio(stats.pixelRatio);
   renderer.shadowMap.enabled = true;
@@ -178,7 +178,8 @@ export function createScene(options: SceneOptions): SceneHandle {
   });
 
   // ---- 每一份的動畫狀態 ----
-  let dishNo = -1;
+  // 換份或重新開始時點單都是新的物件；只比份數的話，重開後還是第 1 份就不會重設（Codex 審查第 1 輪）
+  let dishOrder: Snapshot["order"] | null = null;
   let toppingsShown = false;
   let baked = false;
   let piecesBuilt = false;
@@ -214,8 +215,8 @@ export function createScene(options: SceneOptions): SceneHandle {
 
   function render(s: Snapshot, dt: number, now: number) {
     const order = s.order;
-    if (order.no !== dishNo) {
-      dishNo = order.no;
+    if (order !== dishOrder) {
+      dishOrder = order;
       resetDish();
     }
     updateFlames(order.fire, now);
@@ -262,6 +263,7 @@ export function createScene(options: SceneOptions): SceneHandle {
     }
     stats.smoke = smokeCount;
     stats.pieces = crepe.pieces.length;
+    stats.crepe = crepe.group.visible;
   }
 
   function renderResult(s: Snapshot, dt: number) {
@@ -307,6 +309,9 @@ export function createScene(options: SceneOptions): SceneHandle {
     const P = ANIM.plate;
     const seg = (a: number, b: number) => ease((t - a) / (b - a));
     if (reduced) {
+      // 一般動畫做到一半才切換過來時，鍋鏟和還在落下的加料收起來（Codex 審查第 2 輪）
+      crepe.spatula.visible = false;
+      if (!baked) crepe.toppings.visible = false;
       // 加料直接出現；捲起與切段改成 0.3 秒淡入切好的五段，不滑出
       if (!baked && t >= P.toppingFrom) {
         baked = true;
@@ -317,11 +322,20 @@ export function createScene(options: SceneOptions): SceneHandle {
         crepe.flip.visible = false;
         crepe.buildPieces(toppings);
         crepe.pieces.forEach((m, i) => {
-          m.position.set(-0.9 + i * 0.45, 0.2, -0.2);
-          m.quaternion.setFromEuler(new THREE.Euler(-(Math.PI / 2 - 0.6), (i - 2) * 0.12, 0));
+          m.userData.q1 = new THREE.Quaternion().setFromEuler(new THREE.Euler(-(Math.PI / 2 - 0.6), (i - 2) * 0.12, 0));
+          // 一般動畫要用的起點：上盤途中關掉減少動態效果時，下一幀改走一般動畫不會讀到 undefined（Codex 審查第 1 輪）
+          m.userData.x0 = -0.64 + i * 0.32;
         });
       }
-      if (piecesBuilt) for (const m of crepe.pieces) setOpacity(m, Math.min(1, (t - P.rollFrom) / P.reducedFade));
+      if (piecesBuilt) {
+        // 每幀擺好立起的五段：一般動畫切到一半或滑出途中才切換過來時，不會留在橫躺或滑出的位置（Codex 審查第 3 輪）
+        crepe.group.position.x = PAN_X;
+        crepe.pieces.forEach((m, i) => {
+          m.position.set(-0.9 + i * 0.45, 0.2, -0.2);
+          m.quaternion.copy(m.userData.q1 as THREE.Quaternion);
+          setOpacity(m, Math.min(1, (t - P.rollFrom) / P.reducedFade));
+        });
+      }
       return;
     }
     if (t > P.toppingFrom && !toppingsShown && !baked) {
@@ -372,6 +386,8 @@ export function createScene(options: SceneOptions): SceneHandle {
         m.position.y = 0.17 * (1 - sp) + 0.2 * sp;
         m.position.z = rollEnd + (i % 2) * 0.06 * sp;
         m.quaternion.slerpQuaternions(qLie, m.userData.q1, sp);
+        // 減少動態效果淡入到一半才切換過來時，透明度補滿（Codex 審查第 2 輪）
+        setOpacity(m, 1);
       });
     }
   }
@@ -406,7 +422,8 @@ export function createScene(options: SceneOptions): SceneHandle {
   function frame(now: number) {
     if (destroyed) return;
     raf = requestAnimationFrame(frame);
-    const deltaMs = Math.min(250, now - last);
+    // 遊戲時間照實際經過補算（上限在 session 的 MAX_FRAME_SECONDS）；畫面特效另外夾到 0.1 秒
+    const deltaMs = Math.max(0, now - last);
     last = now;
     const dt = deltaMs / 1000;
     try {

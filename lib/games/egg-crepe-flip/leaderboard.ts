@@ -27,7 +27,8 @@ export const isScope = (value: unknown): value is Scope => typeof value === "str
 export type TopRow = BaseRow & { dishes: number; input: InputKind };
 export type TopResponse = { scope: Scope; period: string; total: number; rows: TopRow[] };
 /** 自己的名次。這張榜沒有成績時 rank、score、dishes 是 null */
-export type MineResponse = { rank: number | null; score: number | null; dishes: number | null; total: number; toTop100: number | null };
+/** period：實際查的那一期（和前 100 名的 period 比對，跨週時不混用兩週的結果，Codex 審查第 3 輪） */
+export type MineResponse = { period: string; rank: number | null; score: number | null; dishes: number | null; total: number; toTop100: number | null };
 
 /** 資料表裡的 period：歷史是 all，本週是那一週週一的台灣日期 */
 export const ALL_PERIOD = "all";
@@ -64,6 +65,7 @@ const topSchema = z.object({
     .max(TOP_LIMIT),
 });
 const mineSchema = z.object({
+  period: z.string().min(1).max(16),
   rank: z.number().int().min(1).nullable(),
   score: z.number().int().min(0).nullable(),
   dishes: z.number().int().min(0).nullable(),

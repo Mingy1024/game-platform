@@ -14,7 +14,12 @@ import { fmt, formatNumber } from "@/lib/i18n/format";
  * 「分享成績」「再煎一輪」「回介紹頁」。一份都沒有判定（0 份）時不能分享。
  */
 const props = defineProps<{ outcome: SaveOutcome | null; base: Dictionary["preciseStop"]; account: Dictionary["account"]; weekRank: number | null }>();
-defineEmits<{ share: []; again: []; back: [] }>();
+const emit = defineEmits<{ share: []; again: []; back: []; joined: [] }>();
+/** 按「上榜」：同步之後結算與成績圖要補上本週名次（Codex 審查第 3 輪） */
+function join() {
+  joinLeaderboard();
+  emit("joined");
+}
 const game = useGame();
 const text = computed(() => game.value.text);
 const locale = computed(() => game.value.locale);
@@ -91,7 +96,7 @@ const dim = { animationDuration: `${ANIM.endDimSeconds}s` };
         :no-style="{ ...secondary, minHeight: `max(44px, ${u(44)})`, fontSize: u(15) }"
         :title-size="u(15)"
         :gap="u(6)"
-        @yes="joinLeaderboard"
+        @yes="join"
         @no="declineLeaderboard"
       />
       <div v-else-if="loginHint" data-testid="final-login" class="flex flex-wrap items-center justify-between" :style="{ gap: u(8), fontSize: u(13), color: 'var(--crepe-sub)', lineHeight: 1.4 }">

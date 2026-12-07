@@ -59,12 +59,18 @@ async function keepBest(db: PrismaClient, playerId: string, period: string, data
   }
 }
 
-/** 合併一批本機紀錄（P4）。週用達成時間（夾到不晚於現在）換算台灣時間的週一（P12） */
+/**
+ * 合併一批本機紀錄（P4）。週用前端送來的達成時間換算台灣時間的週一（P12）；存的達成時間夾到不晚於現在。
+ * 週不能用夾過的時間算：裝置時鐘快一點時，同一筆在週日深夜第一次送、週一重送，會分別進兩週的榜（Codex 審查第 1 輪）。
+ * 達成時間最多比現在晚 1 天（parseSyncBody 已略過更晚的），所以最多提早進下一週的榜。
+ */
 export async function applyEggCrepeFlipSync(db: PrismaClient, playerId: string, body: SyncBody, now: number): Promise<void> {
   for (const entry of body.bests) {
     const at = Math.min(entry.achievedAt, now);
     const data = { score: entry.score, dishes: entry.dishes, input: entry.input, achievedAt: new Date(at) };
     await keepBest(db, playerId, ALL_PERIOD, data);
-    await keepBest(db, playerId, weekOf(at), data);
+    // 週榜那一列的達成時間不早於那一週的週一 00:00（台灣時間），榜上不會出現上週時間的成績（Codex 審查第 2 輪）
+    const week = weekOf(entry.achievedAt);
+    await keepBest(db, playerId, week, { ...data, achievedAt: new Date(Math.max(at, Date.parse(`${week}T00:00:00+08:00`))) });
   }
 }

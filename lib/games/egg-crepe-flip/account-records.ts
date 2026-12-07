@@ -38,6 +38,9 @@ const syncSchema = z.strictObject({
   consent: z.literal(true).optional(),
 });
 
+/** 單筆格式與範圍對不對（前端送出前先濾掉，不讓一筆壞資料害整批 400） */
+export const validEntry = (e: unknown): e is BestEntry => entry.safeParse(e).success;
+
 /** 創下時間比現在晚超過時鐘誤差（手機時鐘快太多）的略過那一筆，不讓整批被拒（P5） */
 export const isAcceptable = (e: BestEntry, now: number): boolean => e.achievedAt <= now + CLOCK_SKEW_MS;
 
