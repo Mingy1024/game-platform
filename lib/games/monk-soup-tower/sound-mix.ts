@@ -25,11 +25,10 @@ export const SOUND_FILES = [
   "score-tick.mp3",
   "new-record.mp3",
   "ui-click.mp3",
-  // 第 2 版的機關音效（M2）
-  "bell-swing.mp3",
-  "bell-hit.mp3",
   "wind-gust.mp3",
-  "eave-spray.mp3",
+  // 第 3 版：差一點的心跳、慢動作結束的鬆一口氣（M2）
+  "heartbeat.mp3",
+  "relief.mp3",
 ] as const;
 
 export type SoundFile = (typeof SOUND_FILES)[number];
@@ -54,19 +53,19 @@ export const SOUND_GAIN: Record<SoundFile, number> = {
   "score-tick.mp3": 0.3,
   "new-record.mp3": 0.7,
   "ui-click.mp3": 0.55,
-  "bell-swing.mp3": 0.45,
-  "bell-hit.mp3": 0.75,
   "wind-gust.mp3": 0.5,
-  "eave-spray.mp3": 0.5,
+  "heartbeat.mp3": 0.8,
+  "relief.mp3": 0.6,
 };
 
-/** 畫線時機關在動也會出聲，音量是走路時的 30%（M6） */
+/** 畫線時風在吹也會出聲，音量是走路時的 30%（M6） */
 export const DRAW_MECH_GAIN = 0.3;
 
-/** 快轉時同一個聲音至少隔多久才再播（秒）：腳步聲跟著加快但不疊在一起（M6） */
-export const FAST_MIN_GAP = 0.16;
-/** 快轉時腳步聲的播放速度 */
-export const FAST_RATE = 1.25;
+/** 差一點慢動作時，心跳以外的音效壓低到幾成、播放速度放慢到多少（M6） */
+export const SLOW_GAIN = 0.45;
+export const SLOW_RATE = 0.7;
+/** 慢動作時不壓低的聲音 */
+export const UNSLOWED: readonly OneShot[] = ["heartbeat.mp3", "relief.mp3"];
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
@@ -86,10 +85,15 @@ export function soundFor(event: SessionEvent): OneShot | null {
       return event.slip ? "step-slip.mp3" : "step-wood.mp3";
     case "spill":
       return "spill.mp3";
-    case "hit":
-      return "bell-hit.mp3";
+    case "collapse":
     case "fall":
       return "fall.mp3";
+    case "near":
+      return "heartbeat.mp3";
+    case "relief":
+      return "relief.mp3";
+    case "gust":
+      return event.on ? "wind-gust.mp3" : null;
     case "cold":
       return "soup-cold.mp3";
     case "summit":
@@ -100,6 +104,16 @@ export function soundFor(event: SessionEvent): OneShot | null {
     default:
       return null;
   }
+}
+
+/**
+ * 一個事件要播的所有單次音效（M2）：摔下去是 fall＋heartbeat；腐板塌掉時 collapse 已經播過 fall，
+ * 同一次的 fall 事件只補心跳，不重播墜落聲（Codex 第 3 版審查第 1 輪 #8）。
+ */
+export function soundsFor(event: SessionEvent): OneShot[] {
+  if (event.type === "fall") return event.kind === "rot" ? ["heartbeat.mp3"] : ["fall.mp3", "heartbeat.mp3"];
+  const name = soundFor(event);
+  return name ? [name] : [];
 }
 
 /** 結算分數跑動時，跑分音的播放時間（秒）：1.2 秒內 12 聲 */

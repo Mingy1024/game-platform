@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { RULES_VERSION } from "./config";
 import {
   AVATAR_COLORS,
   TOP_CACHE_SECONDS,
@@ -26,6 +27,11 @@ export type TopRow = BaseRow & { timeMs: number };
 export type TopResponse = { scope: Scope; period: string; total: number; rows: TopRow[] };
 /** 自己的名次。這張榜沒有成績時 rank、score、timeMs 是 null */
 export type MineResponse = { rank: number | null; score: number | null; timeMs: number | null; total: number; toTop100: number | null };
+
+/**
+ * 排行榜邊緣快取的路徑：帶規則版本（第 3 版清空紀錄後，舊版的快取不會再被讀到，Codex 第 3 版審查第 2 輪 B3）
+ */
+export const topCachePath = (scope: Scope, period: string) => `/__edge-cache/monk-soup-tower/leaderboard/v${RULES_VERSION}/${scope}/${period || "all"}`;
 
 /** 歷史最佳，沒有期間：回傳空字串（快取的 key 也用它） */
 export const periodOf = (_scope: Scope, _now: number): string => "";

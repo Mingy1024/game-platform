@@ -1,15 +1,16 @@
 import { SCORE, TEMP } from "./config";
 
 /**
- * 計分（C 組，第 2 版）。湯量用千分比（permille，0～1000）保存，畫面顯示時四捨五入成 %。
- * 溫度只在走路時降（每秒 0.6℃，用模擬時間；畫線、過層、暫停都不降），被屋簷噴到另外降 5℃（C1、B22）。
+ * 計分（C 組，第 3 版）。湯量用千分比（permille，0～1000）保存，畫面顯示時四捨五入成 %。
+ * 溫度只在走路時降（每秒 0.4℃，用模擬時間；畫線、過層、暫停、墜落演出都不降，C1）。
  * 得分 = round(湯量% × 10 × 溫度係數) = round(湯量千分比 × 溫度係數)，0～1000（C4）。
+ * 舊版（第 1、2 版）的成績代碼仍要算得回當時的分數（J3），所以另外留一份舊的係數與評級。
  */
 export type Grade = "S" | "A" | "B" | "C";
 export type TempBand = "hot" | "veryWarm" | "warm" | "cold";
 
-/** 走了 walkMs 毫秒（模擬時間）、被噴到降了 chill 度之後的溫度（C1）。不會低於 0℃ */
-export const temperatureAfter = (walkMs: number, chill = 0): number => Math.max(0, TEMP.start - (TEMP.perSecond * walkMs) / 1000 - chill);
+/** 走了 walkMs 毫秒（模擬時間）之後的溫度（C1）。不會低於 0℃ */
+export const temperatureAfter = (walkMs: number): number => Math.max(0, TEMP.start - (TEMP.perSecond * walkMs) / 1000);
 
 /** 溫度分段（C2）：70 以上熱騰騰、60～70 還很熱、50～60 溫溫的、低於 50 涼掉了；邊界屬於較熱的一段 */
 export function tempBand(celsius: number): TempBand {
@@ -19,11 +20,36 @@ export function tempBand(celsius: number): TempBand {
   return "cold";
 }
 
-/** 溫度係數（C3）：50～80℃ 從 0.7 到 1.0；低於 50℃ 涼掉 0.5 */
+/** 溫度係數（C3）：50～80℃ 從 0.5 到 1.0；低於 50℃ 涼掉 0.4 */
 export function tempFactor(celsius: number): number {
   if (celsius < TEMP.cold) return SCORE.coldFactor;
   const t = Math.min(TEMP.start, celsius);
+  const base = SCORE.factorAt50;
+  return base + ((1 - base) * (t - TEMP.cold)) / (TEMP.start - TEMP.cold);
+}
+
+/** 第 1、2 版的溫度係數：50～80℃ 從 0.7 到 1.0；低於 50℃ 0.5（舊成績代碼用） */
+export function legacyTempFactor(celsius: number): number {
+  if (celsius < TEMP.cold) return 0.5;
+  const t = Math.min(TEMP.start, celsius);
   return 0.7 + (0.3 * (t - TEMP.cold)) / (TEMP.start - TEMP.cold);
+}
+
+/** 舊版的評級門檻：第 1 版 S 820／A 680／B 480，第 2 版 S 740／A 620／B 450 */
+const LEGACY_GRADES = {
+  1: { S: 820, A: 680, B: 480 },
+  2: { S: 740, A: 620, B: 450 },
+} as const;
+
+/** 舊版的得分（第 1、2 版的係數相同） */
+export function legacyScoreOf(soupPermille: number, celsius: number): number {
+  const soup = Math.max(0, Math.min(1000, soupPermille));
+  return Math.max(0, Math.min(SCORE.max, Math.round(soup * legacyTempFactor(celsius) + 1e-9)));
+}
+
+export function legacyGradeOf(score: number, version: 1 | 2): Grade {
+  const g = LEGACY_GRADES[version];
+  return score >= g.S ? "S" : score >= g.A ? "A" : score >= g.B ? "B" : "C";
 }
 
 /**
@@ -38,7 +64,7 @@ export function scoreOf(soupPermille: number, celsius: number): number {
   return Math.max(0, Math.min(SCORE.max, Math.round(soup * tempFactor(celsius) + 1e-9)));
 }
 
-/** 評級（C5）：S ≥ 740、A ≥ 620、B ≥ 450、其餘 C */
+/** 評級（C5）：S ≥ 580、A ≥ 480、B ≥ 360、其餘 C */
 export function gradeOf(score: number): Grade {
   if (score >= SCORE.grades.S) return "S";
   if (score >= SCORE.grades.A) return "A";

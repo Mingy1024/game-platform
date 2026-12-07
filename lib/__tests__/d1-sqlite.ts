@@ -7,12 +7,16 @@ import { DatabaseSync } from "node:sqlite";
  */
 type Value = string | number | null;
 
-export function sqliteD1() {
+export function sqliteD1(options: { before?: string } = {}) {
   const raw = new DatabaseSync(":memory:");
   raw.exec("PRAGMA foreign_keys = ON");
-  for (const file of readdirSync("migrations").filter((name) => name.endsWith(".sql")).sort()) {
-    raw.exec(readFileSync(`migrations/${file}`, "utf8"));
-  }
+  // before：只套到這個檔名之前（測試 migration 本身用，之後呼叫 migrateRest 套剩下的）
+  const files = readdirSync("migrations").filter((name) => name.endsWith(".sql")).sort();
+  const first = options.before ? files.filter((name) => name < options.before!) : files;
+  for (const file of first) raw.exec(readFileSync(`migrations/${file}`, "utf8"));
+  const migrateRest = () => {
+    for (const file of files.filter((name) => !first.includes(name))) raw.exec(readFileSync(`migrations/${file}`, "utf8"));
+  };
 
   const isRead = (sql: string) => /^\s*(SELECT|WITH)\b/i.test(sql);
   class Statement {
@@ -54,7 +58,7 @@ export function sqliteD1() {
       }
     },
   };
-  return { d1: d1 as unknown as D1Database, raw };
+  return { d1: d1 as unknown as D1Database, raw, migrateRest };
 }
 
 /** Prisma 在 D1 寫入 DateTime 的格式（固定 +00:00、毫秒三位） */

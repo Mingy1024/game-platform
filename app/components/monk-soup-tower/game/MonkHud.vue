@@ -5,15 +5,20 @@ import { fmt, formatNumber } from "@/lib/i18n/format";
 
 /**
  * 遊戲畫面上的資訊（F2）：左上層數 n/5、右上音符／喇叭／暫停，第二排湯量（碗＋%，湯面跟著晃）、溫度（℃＋熱氣），
- * 有機關的層再加一個機關時鐘（出發後秒數，圓環一圈＝機關一個週期，F14）。
- * 下方：畫線時「重畫」「出發」（線沒畫好時出發是灰的，B4），走路時只有「2×」快轉（E4）。不放碼錶、不預告哪裡會灑（F3）。
+ * 第 4、5 層再加一個風的時鐘（出發後秒數，圓環一圈＝風一個週期，F14）。
+ * 下方：畫線時「重畫」「出發」（線沒畫好時出發是灰的，B4），走路時沒有按鈕，只有步伐牌（B26）。不放碼錶、不預告哪裡會灑（F3）。
+ * 步伐牌：畫線時跟在筆尖旁（draftPace），走路時在畫面下方中央；徐行灰綠、快步黃、小跑橘、疾奔紅，越快字越大（減少動態效果時不縮放）。
+ * 差一點的慢動作時四周暗角（G4）。
  */
 defineProps<{
   labels: { pause: string; mute: string; unmute: string; muteMusic: string; unmuteMusic: string };
   spill: { id: number; amount: number } | null;
   drawing: boolean;
+  /** 畫線中的步伐與筆尖在遊戲框裡的位置（px） */
+  draftPace: { pace: 0 | 1 | 2 | 3; x: number; y: number } | null;
+  reduced: boolean;
 }>();
-defineEmits<{ pause: []; redraw: []; depart: []; fast: [] }>();
+defineEmits<{ pause: []; redraw: []; depart: [] }>();
 const game = useGame();
 const text = computed(() => game.value.text);
 const locale = computed(() => game.value.locale);
@@ -31,6 +36,18 @@ const level = computed(() => 12 + (1 - soup.value / 100) * 9 + bob.value);
 const clock = computed(() => (s.value.mechClock === null || s.value.mechPeriod === null ? null : { time: s.value.mechClock, ring: (s.value.mechClock % s.value.mechPeriod) / s.value.mechPeriod }));
 const clockText = computed(() => (clock.value ? new Intl.NumberFormat(locale.value, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(Math.floor(clock.value.time * 10) / 10) : ""));
 const RING = 2 * Math.PI * 9;
+/** 步伐牌的樣子：越快字越大 */
+const paceStyle = (pace: 0 | 1 | 2 | 3, reduced: boolean) => ({
+  background: `var(--monk-pace-${pace})`,
+  color: pace === 1 ? "var(--monk-ink)" : "var(--stage-text)",
+  fontSize: u(reduced ? 18 : 16 + pace * 2.5),
+  fontWeight: 900,
+  padding: `${u(4)} ${u(12)}`,
+  borderRadius: "999px",
+  boxShadow: `0 ${u(3)} 0 color-mix(in srgb, var(--monk-ink) 35%, transparent)`,
+  whiteSpace: "nowrap" as const,
+  transition: reduced ? "none" : "font-size 0.15s ease-out, background-color 0.15s",
+});
 const chip = {
   display: "flex",
   alignItems: "center",
@@ -45,6 +62,22 @@ const iconButton = { width: u(44), height: u(44), minWidth: "44px", minHeight: "
 
 <template>
   <div class="pointer-events-none absolute inset-0" data-testid="hud">
+    <!-- 差一點的慢動作：四周暗角 -->
+    <div
+      v-if="s.vignette > 0.01"
+      class="absolute inset-0"
+      data-testid="hud-vignette"
+      aria-hidden="true"
+      :style="{ opacity: s.vignette, background: 'radial-gradient(ellipse at center, color-mix(in srgb, var(--monk-vignette) 0%, transparent) 45%, color-mix(in srgb, var(--monk-vignette) 70%, transparent) 100%)' }"
+    />
+    <span
+      v-if="draftPace && drawing"
+      class="absolute"
+      data-testid="pace-draft"
+      :data-pace="draftPace.pace"
+      aria-hidden="true"
+      :style="{ ...paceStyle(draftPace.pace, reduced), left: `${draftPace.x + 26}px`, top: `${draftPace.y - 56}px` }"
+    >{{ text.hud.pace[draftPace.pace] }}</span>
     <div class="absolute flex items-start justify-between" :style="{ top: u(14), left: u(14), right: u(14), gap: u(8) }">
       <div
         class="flex items-center"
@@ -156,29 +189,14 @@ const iconButton = { width: u(44), height: u(44), minWidth: "44px", minHeight: "
           {{ text.draw.depart }}
         </button>
       </div>
-      <button
-        v-if="live === 'walk'"
-        type="button"
-        data-ui
-        data-testid="fast-button"
-        :aria-pressed="s.fast"
-        :aria-label="text.draw.fastAria"
-        class="pointer-events-auto flex cursor-pointer select-none items-center justify-center tabular-nums"
-        :style="{
-          minHeight: `max(48px, ${u(56)})`,
-          minWidth: `max(48px, ${u(88)})`,
-          padding: `${u(6)} ${u(18)}`,
-          borderRadius: u(18),
-          fontSize: u(22),
-          fontWeight: 900,
-          color: s.fast ? 'var(--monk-ink)' : 'var(--stage-text)',
-          background: s.fast ? 'var(--monk-gold)' : 'color-mix(in srgb, var(--monk-ink) 72%, transparent)',
-          boxShadow: s.fast ? `inset 0 0 0 ${u(2)} var(--monk-paper-warm)` : `inset 0 0 0 ${u(2)} color-mix(in srgb, var(--stage-text) 35%, transparent)`,
-        }"
-        @click="$emit('fast')"
-      >
-        {{ text.draw.fast }}
-      </button>
+      <span
+        v-if="live === 'walk' && s.pace !== null"
+        role="img"
+        data-testid="pace-badge"
+        :data-pace="s.pace"
+        :aria-label="fmt(text.hud.paceAria, { pace: text.hud.pace[s.pace] })"
+        :style="paceStyle(s.pace, reduced)"
+      >{{ text.hud.pace[s.pace] }}</span>
     </div>
   </div>
 </template>

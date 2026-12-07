@@ -261,6 +261,11 @@
   --monk-cold-deep: #345c8c;
   --monk-cold-tint: #dbe9ff;
   --monk-spill: #ffb3a8; /* 灑湯飄字 */
+  --monk-pace-0: #7f9c8a; /* 步伐牌：徐行灰綠 */
+  --monk-pace-1: #e8c33a; /* 快步黃 */
+  --monk-pace-2: #e8862f; /* 小跑橘 */
+  --monk-pace-3: #d23a2c; /* 疾奔紅 */
+  --monk-vignette: #0d1312; /* 差一點慢動作的暗角 */
 
   /* ===== 10. 礦坑大逃亡（漫畫粗框＋礦坑褐） ===== */
 

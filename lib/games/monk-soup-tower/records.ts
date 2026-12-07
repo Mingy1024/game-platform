@@ -8,9 +8,9 @@ export type { Best, Records };
  * 本機最佳紀錄（J1）：固定關卡與隨機模式各自的最佳分數＋時間、最高到達層數。
  * 瀏覽器不允許儲存（無痕模式、關閉 Cookie）時，讀寫都安靜地失敗，遊戲照常能玩（J2）。
  */
-const KEY = "game-station:monk-soup-tower:v2";
-/** 第 1 版的紀錄（規則不同，第 35 題清掉）：讀取時刪掉 */
-export const LEGACY_KEY = "game-station:monk-soup-tower:v1";
+const KEY = "game-station:monk-soup-tower:v3";
+/** 第 1、2 版的紀錄（規則不同，第 35、53 題清掉）：讀取時刪掉 */
+export const LEGACY_KEYS = ["game-station:monk-soup-tower:v1", "game-station:monk-soup-tower:v2"] as const;
 /** 送達塔頂時記的「層數」：比第 5 層高一格 */
 export const SUMMIT_FLOOR = 6;
 
@@ -45,10 +45,10 @@ export function parseRecords(raw: string | null): Records {
   }
 }
 
-/** 刪掉第 1 版的紀錄（J1）。刪除是冪等的，多個分頁同時刪不會出錯；不能儲存時就留著，反正不再讀 */
+/** 刪掉第 1、2 版的紀錄（J1）。刪除是冪等的，多個分頁同時刪不會出錯；不能儲存時就留著，反正不再讀 */
 export function dropLegacy(store: Store | null = getStore()): void {
   try {
-    store?.removeItem?.(LEGACY_KEY);
+    for (const key of LEGACY_KEYS) store?.removeItem?.(key);
   } catch {
     // 不能儲存時不處理
   }

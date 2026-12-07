@@ -21,7 +21,7 @@ const libFiles = walk("lib/games/monk-soup-tower").filter((f) => f.endsWith(".ts
 const gameFiles = [...libFiles, ...walk("app/games/monk-soup-tower"), ...walk("app/components/monk-soup-tower")].filter((f) => /\.(ts|vue)$/.test(f));
 
 describe("A3 沒做「這次不做」的項目", () => {
-  it("沒有震動、手動轉視角（OrbitControls）、天氣、會動的障礙、托盤疊碗、玩家自製關卡、碼錶", () => {
+  it("A3 沒有震動、手動轉視角（OrbitControls）、天氣、會動的障礙、托盤疊碗、玩家自製關卡、碼錶", () => {
     for (const file of gameFiles) {
       const code = NO_COMMENT(read(file));
       expect(code, file).not.toMatch(/vibrate|OrbitControls|TrackballControls|weather|stopwatch|editor/i);
@@ -31,7 +31,7 @@ describe("A3 沒做「這次不做」的項目", () => {
 });
 
 describe("Q2 Q3 純邏輯放在 lib、不依賴 three.js 與 DOM", () => {
-  it("lib/games/monk-soup-tower 沒有引用 three 或 document；模擬、計分、關卡、session 不碰瀏覽器 API", () => {
+  it("Q2 lib/games/monk-soup-tower 沒有引用 three 或 document；模擬、計分、關卡、session 不碰瀏覽器 API", () => {
     for (const file of libFiles) {
       const code = NO_COMMENT(read(file));
       expect(code, file).not.toMatch(/from "three"/);
@@ -50,7 +50,7 @@ describe("Q2 Q3 純邏輯放在 lib、不依賴 three.js 與 DOM", () => {
 });
 
 describe("Q4 沒有使用參考作品的名稱與用語", () => {
-  it("程式與七種語言的文字沒有ひと筆鉄骨わたり、鋼骨、工人、GOAL、ALT、STAGE", () => {
+  it("Q4 程式與七種語言的文字沒有ひと筆鉄骨わたり、鋼骨、工人、GOAL、ALT、STAGE", () => {
     const banned = /ひと筆鉄骨|鉄骨|鋼骨|鋼梁|工人|\bGOAL\b|\bALT\b|\bSTAGE\b/;
     for (const file of gameFiles) expect(NO_COMMENT(read(file)), file).not.toMatch(banned);
     for (const locale of LOCALES) expect(JSON.stringify(dictionaries[locale].monkSoupTower), locale).not.toMatch(banned);
@@ -73,22 +73,23 @@ describe("H 美術資產與 3D", () => {
     }
     expect(walk("public/games/monk-soup-tower").filter((f) => /\.(glb|gltf|obj|fbx|png)$/.test(f))).toEqual([]);
   });
-  it("H4 畫質：MeshStandardMaterial、一盞平行光、陰影貼圖 1024、FogExp2", () => {
+  it("H6 畫質：MeshStandardMaterial、一盞平行光、陰影貼圖 1024、遠景霧（第 3 版改成線性霧，雲海與遠山才看得到）", () => {
     const scene = read("app/games/monk-soup-tower/scene.ts");
     const model = read("app/games/monk-soup-tower/tower-model.ts");
     expect(model).toContain("MeshStandardMaterial");
     expect(scene.match(/new THREE\.DirectionalLight/g)).toHaveLength(1);
-    expect(scene).toContain("new THREE.FogExp2");
+    expect(scene).toContain("new THREE.Fog(");
     expect(scene).toContain("sun.shadow.mapSize.set(QUALITY.shadowMapSize, QUALITY.shadowMapSize)");
     expect(QUALITY.shadowMapSize).toBe(1024);
   });
-  it("H5 解析度倍率上限 1.5；連續 2 秒低於 40 fps 時關陰影、倍率降到 1", () => {
+  it("H7 解析度倍率上限 1.5；連續 2 秒低於 40 fps 時關陰影、倍率降到 1", () => {
     expect([QUALITY.maxPixelRatio, QUALITY.lowFps, QUALITY.lowFpsSeconds]).toEqual([1.5, 40, 2]);
     const scene = read("app/games/monk-soup-tower/scene.ts");
     expect(scene).toContain("Math.min(window.devicePixelRatio || 1, QUALITY.maxPixelRatio)");
     expect(scene).toMatch(/renderer\.shadowMap\.enabled = false;[\s\S]*renderer\.setPixelRatio\(1\)/);
   });
-  it("H8 three.js 只在遊戲畫面載入；音效合計 ≤ 700 KB（第 2 版多 4 個機關音效）、背景音樂 ≤ 750 KB（有交檔時）", () => {
+  it("H10 three.js 只在遊戲畫面載入；音效合計 ≤ 700 KB、背景音樂 ≤ 750 KB；拿掉的鐘槌與噴水音檔已刪除", () => {
+    for (const gone of ["bell-swing.mp3", "bell-hit.mp3", "eave-spray.mp3"]) expect(existsSync(join(root, "public", SOUND_BASE, gone)), gone).toBe(false);
     for (const file of ["app/components/monk-soup-tower/MonkSoupTowerPage.vue", "app/components/monk-soup-tower/MonkBoard.vue", "app/components/monk-soup-tower/MonkSoupTowerExperience.vue"]) {
       expect(read(file), file).not.toMatch(/from "three"|games\/monk-soup-tower\/scene/);
     }

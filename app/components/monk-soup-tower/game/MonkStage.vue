@@ -2,13 +2,14 @@
 import type { MechSound, SceneHandle } from "~/games/monk-soup-tower/scene";
 import { GAME, type GameContext, type GameText } from "~/games/monk-soup-tower/shared";
 import { MonkSound } from "~/games/monk-soup-tower/sound";
-import { DRAW } from "@/lib/games/monk-soup-tower/config";
 import type { Vec2 } from "@/lib/games/monk-soup-tower/layouts";
+import { addRawPoint, endRawPoint, liveWalkSpeed, paceOf, type RawDraft, type TimedPoint } from "@/lib/games/monk-soup-tower/path";
 import { SUMMIT_FLOOR, type SaveOutcome } from "@/lib/games/monk-soup-tower/records";
 import { recordRun } from "@/lib/games/monk-soup-tower/records-store";
+import { drawnLine } from "@/lib/games/monk-soup-tower/drive";
 import { idealLine } from "@/lib/games/monk-soup-tower/solver";
 import { MonkSession, type LineCheck, type RunResult, type SessionEvent, type Snapshot } from "@/lib/games/monk-soup-tower/session";
-import { DRAW_MECH_GAIN, FAST_MIN_GAP, FAST_RATE, soundFor } from "@/lib/games/monk-soup-tower/sound-mix";
+import { DRAW_MECH_GAIN, SLOW_GAIN, SLOW_RATE, UNSLOWED, soundFor, soundsFor } from "@/lib/games/monk-soup-tower/sound-mix";
 import type { Mode } from "@/lib/games/monk-soup-tower/tower";
 import { reportPlay } from "@/lib/play-count/client";
 import type { Dictionary } from "@/lib/i18n/dictionaries";
@@ -19,7 +20,8 @@ import { musicOffPref, mutedPref, readMusicOff, readMuted } from "@/lib/sound-pr
  * 遊戲主畫面。按下出發後整頁換成這個畫面（網址不變，I4）：
  * 直式的 3D 遊戲框（three.js 場景＋HTML 介面疊在上面）；電腦把遊戲框放在中間，兩側是山霧背景（F11）。
  * 畫面上只有層數、聲音鈕、暫停鈕、湯量、溫度、機關時鐘（F2）；沒有網站選單與廣告（I6）。
- * 第 2 版：畫好線按「出發」自動走（E3），走路時只有「2×」快轉（E4）；走路時拖曳與點擊畫面沒有作用（E8）。
+ * 畫好線按「出發」自動走（E3）；第 3 版走路的速度就是畫線的速度，所以畫線時記下每一點的時間（含 getCoalescedEvents 合併掉的點），
+ * 沒有快轉（E4 拿掉 2×）；走路時拖曳與點擊畫面沒有作用（E8）。
  * 只在瀏覽器端建立（介紹頁按出發才下載這個元件、three.js 和音效）。
  */
 const props = defineProps<{ locale: Locale; text: GameText; dict: Dictionary; mode: Mode; seed: number | null }>();
@@ -43,6 +45,8 @@ const toast = ref<{ id: number; text: string } | null>(null);
 const card = ref<{ id: number; floor: number; visible: boolean } | null>(null);
 const spillPop = ref<{ id: number; amount: number } | null>(null);
 const drawing = ref(false);
+/** 畫線中的步伐牌（B26）：跟在筆尖旁 */
+const draftPace = ref<{ pace: 0 | 1 | 2 | 3; x: number; y: number } | null>(null);
 
 const canvasEl = useTemplateRef<HTMLDivElement>("canvas");
 let scene: SceneHandle | null = null;
@@ -141,30 +145,26 @@ async function exit() {
 let soupShown = 1000;
 let spillTotal = 0;
 let spillTimer = 0;
-/** 快轉時同一個聲音不疊在一起（M6）：記下每個聲音上次播放的時間 */
-const lastPlayed = new Map<string, number>();
+/** 差一點的慢動作時，心跳與鬆一口氣以外的聲音壓低、放慢（M6） */
+function slowMix() {
+  return session.value.slowScale < 1 ? { gain: SLOW_GAIN, rate: SLOW_RATE } : null;
+}
 function playEvent(name: NonNullable<ReturnType<typeof soundFor>>) {
-  const fast = session.value.fast;
-  const now = performance.now() / 1000;
-  if (fast && now - (lastPlayed.get(name) ?? -1) < FAST_MIN_GAP) return;
-  lastPlayed.set(name, now);
-  sound.play(name, fast && name.startsWith("step-") ? { rate: FAST_RATE } : {});
+  const slow = UNSLOWED.includes(name) ? null : slowMix();
+  sound.play(name, slow ?? {});
 }
 function onMech(name: MechSound, drawing: boolean) {
   sound.play(`${name}.mp3`, { gain: drawing ? DRAW_MECH_GAIN : 1 });
 }
 function onEvents(events: SessionEvent[]) {
   for (const event of events) {
-    if (event.type === "spill") sound.spill();
+    if (event.type === "spill") sound.spill(slowMix());
     else if (event.type === "floor") {
       if (event.floor > 1) showCard(event.floor);
       const name = soundFor(event);
       if (name) sound.play(name);
     } else if (event.type === "over") finishRun(event.result);
-    else {
-      const name = soundFor(event);
-      if (name) playEvent(name);
-    }
+    else for (const name of soundsFor(event)) playEvent(name);
   }
 }
 
@@ -180,7 +180,8 @@ function onFrame() {
   const current = session.value;
   const next = current.snapshot();
   snapshot.value = next;
-  sound.update(drawing.value ? brushSpeed : null, next.phase === "walk" ? next.tilt : null);
+  sound.update(drawing.value ? brushSpeed : null, next.phase === "walk" ? next.tilt : null, slowMix());
+  refreshDraftPace();
   brushSpeed *= 0.85;
   // 湯量數字閃一下、「−n」往上飄（G2）：灑完 0.35 秒內合計成一個
   const pct = Math.round(next.soup / 10);
@@ -225,7 +226,7 @@ onMounted(() =>
             },
           });
           scene = handle;
-          if (import.meta.dev) (window as unknown as Record<string, unknown>).__monkSoupTower = { session: session.value, scene: handle, sound, idealLine };
+          if (import.meta.dev) (window as unknown as Record<string, unknown>).__monkSoupTower = { session: session.value, scene: handle, sound, idealLine, drawnLine };
         })
         .catch((error) => {
           console.error(error);
@@ -264,17 +265,18 @@ function restart(sameTower = false) {
   spillPop.value = null;
   // 從暫停選單重來時，暫停讓聲音停住了：新的一局要恢復（Codex 審查第 1 輪）
   sound.setActive(!document.hidden);
-  if (import.meta.dev) (window as unknown as Record<string, unknown>).__monkSoupTower = { session: session.value, scene, sound, idealLine };
+  if (import.meta.dev) (window as unknown as Record<string, unknown>).__monkSoupTower = { session: session.value, scene, sound, idealLine, drawnLine };
   snapshot.value = session.value.snapshot();
   showCard(1);
 }
 function pause() {
   const current = session.value;
-  if (current.phase === "over" || current.phase === "paused") return;
+  // 墜落演出中不能暫停（F11）：session 拒絕時也不能停聲音（Codex 第 3 版審查第 1 輪 #4）
+  if (current.phase === "over" || current.phase === "paused" || !current.canPause) return;
   cancelDraft();
   current.pause();
   snapshot.value = current.snapshot();
-  sound.setActive(false);
+  if ((current.phase as string) === "paused") sound.setActive(false);
 }
 function resume() {
   session.value.resume();
@@ -298,23 +300,17 @@ function depart() {
     snapshot.value = session.value.snapshot();
   }
 }
-/** 快轉（E4）：走路時切換 1× 與 2× */
-function toggleFast() {
-  const current = session.value;
-  if (current.setFast(!current.fast)) {
-    click();
-    snapshot.value = current.snapshot();
-  }
-}
-
 // ---- 畫線（B1–B3、E1、E2） ----
 // 手機和電腦一樣，筆尖就在手指／游標正下方（E1：12/6 拿掉手機筆尖往上偏 56 px，手指和線錯開很難控制）
-let draft: { id: number; points: Vec2[]; lastX: number; lastY: number; lastT: number } | null = null;
+let draft: (RawDraft & { id: number; t0: number; lastX: number; lastY: number; lastT: number }) | null = null;
+/** 事件時間（毫秒）換成這一筆畫開始後的秒數 */
+const secondsOf = (stamp: number) => (draft ? Math.max(0, (stamp - draft.t0) / 1000) : 0);
 
 const isUi = (event: Event) => (event.target as HTMLElement | null)?.closest?.("[data-ui]") != null;
 
 function cancelDraft() {
   draft = null;
+  draftPace.value = null;
   drawing.value = false;
   scene?.setDraft(null, null);
 }
@@ -334,7 +330,7 @@ function onPointerDown(event: PointerEvent) {
   }
   // 畫好線之後在畫面上按下：重新畫一條（舊的線清掉）
   current.beginLine();
-  draft = { id: event.pointerId, points: [p], lastX: event.clientX, lastY: event.clientY, lastT: performance.now() };
+  draft = { id: event.pointerId, points: [{ ...p, t: 0 }], t0: event.timeStamp, lastX: event.clientX, lastY: event.clientY, lastT: performance.now(), still: 0 };
   drawing.value = true;
   scene?.setDraft(draft.points, p);
   try {
@@ -346,23 +342,42 @@ function onPointerDown(event: PointerEvent) {
 
 function onPointerMove(event: PointerEvent) {
   if (!draft || event.pointerId !== draft.id) return;
-  const p = scene?.pick(event.clientX, event.clientY) ?? null;
-  if (!p) return;
   const now = performance.now();
   const moved = Math.hypot(event.clientX - draft.lastX, event.clientY - draft.lastY);
   if (now > draft.lastT) brushSpeed = (moved / (now - draft.lastT)) * 1000;
   draft.lastX = event.clientX;
   draft.lastY = event.clientY;
   draft.lastT = now;
-  const last = draft.points[draft.points.length - 1]!;
-  if (Math.hypot(p.x - last.x, p.z - last.z) < 0.04) {
-    scene?.setDraft(draft.points, p);
-    return;
+  // 瀏覽器一格畫面只送一次 pointermove，中間的點合併在 getCoalescedEvents 裡：都收進來，畫線速度才準（B3）
+  const samples = typeof event.getCoalescedEvents === "function" ? event.getCoalescedEvents() : [];
+  let tip: Vec2 | null = null;
+  for (const item of samples.length > 0 ? samples : [event]) {
+    const p = scene?.pick(item.clientX, item.clientY) ?? null;
+    if (!p) continue;
+    tip = p;
+    addPoint({ ...p, t: secondsOf(item.timeStamp) });
   }
-  // 點數到上限：換掉最後一點，終點仍跟著筆尖（Codex 審查第 1 輪）
-  if (draft.points.length >= DRAW.maxRawPoints) draft.points[draft.points.length - 1] = p;
-  else draft.points.push(p);
-  scene?.setDraft(draft.points, p);
+  if (tip) scene?.setDraft(draft.points, tip);
+  updateDraftPace(event);
+}
+
+/** 最後 0.3 單位的畫線速度 → 走路速度 → 步伐（和 buildPath 同一個視窗算法，B5、B26） */
+function updateDraftPace(event: PointerEvent) {
+  if (!draft) return;
+  const rect = (event.currentTarget as HTMLElement | null)?.getBoundingClientRect();
+  draftPace.value = { pace: paceOf(liveWalkSpeed(draft.points, secondsOf(event.timeStamp))), x: event.clientX - (rect?.left ?? 0), y: event.clientY - (rect?.top ?? 0) };
+}
+/** 每一格也更新步伐：筆尖停住時瀏覽器不送 pointermove，牌子要跟著慢下來（Codex 第 3 版審查第 3 輪 B5） */
+function refreshDraftPace() {
+  if (!draft || !draftPace.value) return;
+  const pace = paceOf(liveWalkSpeed(draft.points, secondsOf(performance.now())));
+  if (pace !== draftPace.value.pace) draftPace.value = { ...draftPace.value, pace };
+}
+
+function addPoint(p: TimedPoint) {
+  if (!draft) return;
+  // 停筆的時間留在停住的位置；點數上限時換掉最後一點（Codex 第 3 版審查第 1 輪 #5）
+  addRawPoint(draft, p);
 }
 
 function lineMessage(check: LineCheck) {
@@ -377,11 +392,8 @@ function onPointerEnd(event: PointerEvent) {
     // 終點判定用實際放開的位置（最後一次 pointermove 可能和放開的位置不同，B2）
     if (event.type === "pointerup") {
       const end = scene?.pick(event.clientX, event.clientY) ?? null;
-      const last = points[points.length - 1]!;
-      if (end && Math.hypot(end.x - last.x, end.z - last.z) > 1e-6) {
-        if (points.length >= DRAW.maxRawPoints) points[points.length - 1] = end;
-        else points.push(end);
-      }
+      const last = draft.last ?? points[points.length - 1]!;
+      if (end) endRawPoint(draft, { ...end, t: Math.max(last.t, secondsOf(event.timeStamp)) });
     }
     cancelDraft();
     if (event.type !== "pointerup") {
@@ -392,7 +404,7 @@ function onPointerEnd(event: PointerEvent) {
   }
 }
 
-// ---- 鍵盤（E3–E5）：空白鍵／Enter 出發、走路時空白鍵／F 快轉、R 重畫、Esc 暫停 ----
+// ---- 鍵盤（E3、E5）：空白鍵／Enter 出發、R 重畫、Esc 暫停（第 3 版沒有快轉） ----
 function onKeyDown(event: KeyboardEvent) {
   if (event.metaKey || event.ctrlKey || event.altKey || sharing.value) return;
   const target = event.target as HTMLElement | null;
@@ -403,9 +415,7 @@ function onKeyDown(event: KeyboardEvent) {
   if (event.repeat) return;
   const current = session.value.phase;
   if ((space || event.key === "Enter") && !onButton && current === "ready") depart();
-  else if ((space && !onButton) || event.key === "f" || event.key === "F") {
-    if (current === "walk") toggleFast();
-  } else if (event.key === "Escape") togglePause();
+  else if (event.key === "Escape") togglePause();
   else if ((event.key === "r" || event.key === "R") && current === "ready") redraw();
 }
 /** 切到背景分頁、視窗失焦：自動暫停（E6） */
@@ -464,7 +474,7 @@ const keyHints = computed(() => [
       >
         <div ref="canvas" class="absolute inset-0" data-testid="scene" />
 
-        <MonkHud v-if="showHud" :labels="base.stage" :spill="spillPop" :drawing="drawing" @pause="togglePause(); click()" @redraw="redraw" @depart="depart" @fast="toggleFast" />
+        <MonkHud v-if="showHud" :labels="base.stage" :spill="spillPop" :drawing="drawing" :draft-pace="draftPace" :reduced="reduced" @pause="togglePause(); click()" @redraw="redraw" @depart="depart" />
         <MonkFloorCard v-if="card && status === 'ready' && phase !== 'over' && phase !== 'paused'" :floor="card.floor" :visible="card.visible" />
         <p v-if="toast && status === 'ready' && phase !== 'paused' && phase !== 'over'" :key="toast.id" role="status" data-testid="draw-toast" class="mst-toast">{{ toast.text }}</p>
 

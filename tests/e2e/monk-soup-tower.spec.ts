@@ -2,15 +2,16 @@ import { expect, hydratedPage, randomIp, test, type Browser, type BrowserContext
 
 /**
  * 和尚端湯上塔（驗收清單 docs/acceptance/monk-soup-tower.md）。
- * 遊戲掛勾（只在開發版）：window.__monkSoupTower = { session（MonkSession）, scene（stats、project）, sound, idealLine }。
+ * 遊戲掛勾（只在開發版）：window.__monkSoupTower = { session（MonkSession）, scene（stats、project）, sound, idealLine, drawnLine }。
  */
 const GAME = "/games/monk-soup-tower";
 const ORIGIN = "http://localhost:3000";
 const RECORDS = "/api/games/monk-soup-tower/records";
 const LB = "/api/games/monk-soup-tower/leaderboard";
-const LOCAL = "game-station:monk-soup-tower:v2";
+const LOCAL = "game-station:monk-soup-tower:v3";
 
 type Vec2 = { x: number; z: number };
+type TimedPoint = Vec2 & { t: number };
 type Result = { mode: string; seed: number | null; outcome: string; floor: number; soup: number; timeMs: number; temp: number; score: number | null; grade: string | null };
 type Hook = {
   session: {
@@ -18,26 +19,26 @@ type Hook = {
     timeScale: number;
     phase: string;
     floor: number;
-    fast: boolean;
     walkTicks: number;
     timeMs: number;
     soup: number;
     path: unknown;
     tower: { seed: number | null; floors: { id: string; flipped: boolean; start: Vec2; goal: Vec2 }[] };
-    layout: { start: Vec2; goal: Vec2 };
+    layout: { start: Vec2; goal: Vec2; routes: { near: Vec2[]; far: Vec2[] } };
     sim: { s: number; lat: number; lon: number; v: number } | null;
     result: Result | null;
-    setLine(points: Vec2[]): string;
+    setLine(points: TimedPoint[]): string;
     depart(): boolean;
-    setFast(value: boolean): boolean;
+    landed(): void;
     snapshot(): { phase: string; result: Result | null };
   };
   scene: {
-    stats: { calls: number; triangles: number; shadows: boolean; pixelRatio: number; drops: number; maxDrops: number; decals: number; ticks: number; faded: number; camera: { pos: number[]; fov: number } };
+    stats: { calls: number; triangles: number; shadows: boolean; pixelRatio: number; drops: number; maxDrops: number; decals: number; ticks: number; faded: number; camera: { pos: number[]; fov: number }; fallCuts: number[]; fallCutFrames: number[]; fallCutJumps: number[]; landedAt: number | null; clock: number; landedClock: number | null };
     project(point: Vec2): { x: number; y: number };
   };
   sound: { log: { name: string }[]; state: Record<string, unknown> };
   idealLine(layout: unknown, route?: "near" | "far"): Vec2[];
+  drawnLine(layout: unknown, route: Vec2[], style: "good" | "sprint" | "stroll" | number): TimedPoint[];
 };
 declare global {
   interface Window {
@@ -83,8 +84,10 @@ async function fallOff(page: Page) {
   await page.evaluate(() => {
     const s = window.__monkSoupTower.session;
     const { start, goal } = s.layout;
-    const out = Array.from({ length: 20 }, (_, i) => ({ x: start.x, z: start.z + ((6.5 - start.z) * i) / 19 }));
-    s.setLine([...out, { x: 5.6, z: 6.5 }, { x: 5.6, z: goal.z }, goal]);
+    const pts = [...Array.from({ length: 20 }, (_, i) => ({ x: start.x, z: start.z + ((6.5 - start.z) * i) / 19 })), { x: 5.6, z: 6.5 }, { x: 5.6, z: goal.z }, goal];
+    // 畫線速度 5 單位／秒（走路 2.25，小跑）
+    let t = 0;
+    s.setLine(pts.map((p, i) => ({ ...p, t: i ? (t += Math.hypot(p.x - pts[i - 1]!.x, p.z - pts[i - 1]!.z) / 5) : 0 })));
     s.depart();
   });
 }
@@ -107,13 +110,12 @@ const screen = (page: Page, point: Vec2) => page.evaluate((p) => window.__monkSo
 /** 用滑鼠照標準畫法畫線 */
 async function drawWithMouse(page: Page, points?: Vec2[]) {
   const line = points ?? (await page.evaluate(() => window.__monkSoupTower.idealLine(window.__monkSoupTower.session.layout)!));
-  const first = await screen(page, line[0]!);
-  await page.mouse.move(first.x, first.y);
+  // 參考路線每 0.1 單位一點：每 3 點取一點（保留終點），一次換算成畫面座標
+  const picked = line.filter((_, i) => i % 3 === 0 || i === line.length - 1);
+  const pts = await page.evaluate((list) => list.map((p) => window.__monkSoupTower.scene.project(p)), picked);
+  await page.mouse.move(pts[0]!.x, pts[0]!.y);
   await page.mouse.down();
-  for (const p of line.slice(1)) {
-    const q = await screen(page, p);
-    await page.mouse.move(q.x, q.y, { steps: 2 });
-  }
+  for (const q of pts.slice(1)) await page.mouse.move(q.x, q.y, { steps: 2 });
   await page.mouse.up();
 }
 
@@ -173,7 +175,7 @@ test.describe("目錄、介紹頁與整頁切換", () => {
     expect(problems).toEqual([]);
   });
 
-  test("N5 M3 H8 介紹頁不載入 three.js 與音檔，按出發才載入場景與 17 個音效（含 4 個機關音效）、背景音樂", async ({ page }) => {
+  test("N5 M3 H10 介紹頁不載入 three.js 與音檔，按出發才載入場景與 16 個音效、背景音樂；沒有鐘槌與噴水音檔", async ({ page }) => {
     const urls: string[] = [];
     page.on("request", (request) => urls.push(request.url()));
     await page.goto(GAME);
@@ -181,8 +183,9 @@ test.describe("目錄、介紹頁與整頁切換", () => {
     expect(urls.filter((url) => /three|MonkStage|monk-soup-tower\/scene|sfx\/|music\//.test(url))).toEqual([]);
     await enter(page);
     expect(urls.some((url) => /monk-soup-tower\/scene|three/.test(url))).toBe(true);
-    await expect.poll(() => urls.filter((url) => /monk-soup-tower\/0\.1\.0\/(sfx|music)\//.test(url)).length, { timeout: 15_000 }).toBe(18);
-    await expect.poll(() => page.evaluate(() => (window.__monkSoupTower.sound.state as { loaded: number; failed: number; musicLoaded: boolean })), { timeout: 20_000 }).toMatchObject({ loaded: 17, failed: 0, musicLoaded: true });
+    await expect.poll(() => urls.filter((url) => /monk-soup-tower\/0\.1\.0\/(sfx|music)\//.test(url)).length, { timeout: 15_000 }).toBe(17);
+    expect(urls.filter((url) => /bell-swing|bell-hit|eave-spray/.test(url))).toEqual([]);
+    await expect.poll(() => page.evaluate(() => (window.__monkSoupTower.sound.state as { loaded: number; failed: number; musicLoaded: boolean })), { timeout: 20_000 }).toMatchObject({ loaded: 16, failed: 0, musicLoaded: true });
   });
 });
 
@@ -208,7 +211,7 @@ test.describe("畫線與操作", () => {
     await expect(page.getByTestId("depart-button")).toBeEnabled();
   });
 
-  test("E1 E5 手機：筆尖就在手指正下方，手指沿著路線拖曳就能畫好；畫線時頁面不捲動、不選字", async ({ page }, info) => {
+  test("E1 E6 手機：筆尖就在手指正下方，手指沿著路線拖曳就能畫好；畫線時頁面不捲動、不選字", async ({ page }, info) => {
     test.skip(info.project.name !== "mobile", "觸控只在手機測");
     await enter(page);
     const line = await page.evaluate(() => window.__monkSoupTower.idealLine(window.__monkSoupTower.session.layout)!);
@@ -235,7 +238,7 @@ test.describe("畫線與操作", () => {
     expect(await page.evaluate(() => window.scrollY)).toBe(0);
   });
 
-  test("E3 E4 E5 B4 B18 線沒畫好時出發是灰的；R 重畫；空白鍵出發；走路時空白鍵與 F 切換 2×；出發後不能重畫；Esc 暫停與繼續", async ({ page }, info) => {
+  test("E4 E5 B4 線沒畫好時出發是灰的；R 重畫；空白鍵出發；走路時空白鍵與 F 沒有作用（沒有 2×）；出發後不能重畫；Esc 暫停與繼續", async ({ page }, info) => {
     test.skip(info.project.name !== "desktop", "鍵盤只在電腦測");
     await enter(page);
     await expect(page.getByTestId("depart-button")).toBeDisabled();
@@ -243,28 +246,25 @@ test.describe("畫線與操作", () => {
     expect(await phase(page)).toBe("draw");
     await page.evaluate(() => {
       const s = window.__monkSoupTower.session;
-      s.setLine(window.__monkSoupTower.idealLine(s.layout)!);
+      s.setLine(window.__monkSoupTower.drawnLine(s.layout, s.layout.routes.near, "good"));
     });
     await page.keyboard.press("r");
     expect(await phase(page)).toBe("draw");
     await page.evaluate(() => {
       const s = window.__monkSoupTower.session;
-      s.setLine(window.__monkSoupTower.idealLine(s.layout)!);
+      s.setLine(window.__monkSoupTower.drawnLine(s.layout, s.layout.routes.near, "good"));
     });
     await expect(page.getByTestId("depart-button")).toBeEnabled();
     await page.keyboard.press(" ");
     await expect.poll(() => phase(page)).toBe("walk");
     await expect(page.getByTestId("depart-button")).toHaveCount(0);
     await expect(page.getByTestId("redraw-button")).toHaveCount(0);
-    const fast = page.getByTestId("fast-button");
-    await expect(fast).toHaveAttribute("aria-pressed", "false");
+    await expect(page.getByTestId("fast-button")).toHaveCount(0);
+    const scale = () => page.evaluate(() => window.__monkSoupTower.session.timeScale);
     await page.keyboard.press(" ");
-    await expect(fast).toHaveAttribute("aria-pressed", "true");
-    expect(await page.evaluate(() => window.__monkSoupTower.session.fast)).toBe(true);
     await page.keyboard.press("f");
-    await expect(fast).toHaveAttribute("aria-pressed", "false");
-    await fast.click();
-    await expect(fast).toHaveAttribute("aria-pressed", "true");
+    expect(await scale()).toBe(1);
+    expect(await phase(page)).toBe("walk");
     await page.keyboard.press("r");
     expect(await phase(page)).toBe("walk");
     await page.keyboard.press("Escape");
@@ -274,15 +274,15 @@ test.describe("畫線與操作", () => {
     expect(await phase(page)).toBe("walk");
   });
 
-  test("E3 E8 點「出發」開始自動走；走路時拖曳與點擊畫面沒有作用", async ({ page }) => {
+  test("E4 E8 點「出發」開始自動走；走路時拖曳與點擊畫面沒有作用", async ({ page }) => {
     await enter(page);
     await page.evaluate(() => {
       const s = window.__monkSoupTower.session;
-      s.setLine(window.__monkSoupTower.idealLine(s.layout)!);
+      s.setLine(window.__monkSoupTower.drawnLine(s.layout, s.layout.routes.near, "good"));
     });
     await page.getByTestId("depart-button").click();
     await expect.poll(() => phase(page)).toBe("walk");
-    const before = await page.evaluate(() => ({ fast: window.__monkSoupTower.session.fast, path: window.__monkSoupTower.session.path !== null }));
+    const before = await page.evaluate(() => ({ scale: window.__monkSoupTower.session.timeScale, path: window.__monkSoupTower.session.path !== null }));
     const box = (await page.getByTestId("game-frame").boundingBox())!;
     await page.getByTestId("game-frame").evaluate((el, b) => {
       const at = (y: number) => ({ bubbles: true, pointerId: 3, pointerType: "touch", isPrimary: true, clientX: b.x + b.width / 2, clientY: b.y + b.height * y, button: 0 });
@@ -291,14 +291,14 @@ test.describe("畫線與操作", () => {
       el.dispatchEvent(new PointerEvent("pointerup", at(0.5)));
     }, box);
     expect(await phase(page)).toBe("walk");
-    expect(await page.evaluate(() => ({ fast: window.__monkSoupTower.session.fast, path: window.__monkSoupTower.session.path !== null }))).toEqual(before);
+    expect(await page.evaluate(() => ({ scale: window.__monkSoupTower.session.timeScale, path: window.__monkSoupTower.session.path !== null }))).toEqual(before);
     // 一直往前走，不會停
     const s1 = await page.evaluate(() => window.__monkSoupTower.session.sim!.s);
     await page.waitForTimeout(400);
     expect(await page.evaluate(() => window.__monkSoupTower.session.sim!.s)).toBeGreaterThan(s1);
   });
 
-  test("E6 切到背景分頁、視窗失焦時自動暫停", async ({ page }) => {
+  test("E7 切到背景分頁、視窗失焦時自動暫停", async ({ page }) => {
     await enter(page);
     await page.evaluate(() => {
       Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
@@ -357,25 +357,53 @@ test.describe("流程、畫面與結算", () => {
     expect(problems).toEqual([]);
   });
 
-  test("F9 G3 B13 踩空：慢動作 0.6 秒後才出現結算；顯示「踩空了」、到第幾層、湯量、時間，沒有分數與分享", async ({ page }) => {
+  test("F10 G7 B21 走出外緣：墜落演出結束後才出現結算；演出中不能暫停；顯示「走出迴廊外緣」、到第幾層、湯量、時間，沒有分數與分享", async ({ page }) => {
     await enter(page);
     // 每一格記下階段切換的時間（頁面裡量，不受測試輪詢的間隔影響）
     await page.evaluate(() => {
-      const w = window as unknown as { __times: Record<string, number> };
+      const w = window as unknown as { __times: Record<string, number>; __clocks: Record<string, number> };
       w.__times = {};
+      w.__clocks = {};
       const tick = () => {
         const p = window.__monkSoupTower.session.phase;
         w.__times[p] ??= performance.now();
+        w.__clocks[p] ??= window.__monkSoupTower.scene.stats.clock;
         if (p !== "over") requestAnimationFrame(tick);
       };
       tick();
     });
     await fallOff(page);
-    await expect(page.getByTestId("final-panel")).toBeVisible({ timeout: 10_000 });
+    await expect.poll(() => phase(page), { timeout: 10_000 }).toBe("falling");
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("pause-dialog")).toHaveCount(0);
+    // 暫停被拒絕時聲音也不能停（Codex 第 3 版審查第 1 輪 #4）
+    expect(await page.evaluate(() => window.__monkSoupTower.sound.state.active)).toBe(true);
+    await expect(page.getByTestId("final-panel")).toBeVisible({ timeout: 15_000 });
     const times = await page.evaluate(() => (window as unknown as { __times: Record<string, number> }).__times);
     expect(times.over! - times.falling!).toBeGreaterThanOrEqual(550);
+    // G7：踩空那一格硬切到正面特寫、0.55 秒後硬切到塔外；場景回報停下（landed）之後 0.6 秒才出結果
+    const stats = await page.evaluate(() => {
+      const s = window.__monkSoupTower.scene.stats;
+      const clocks = (window as unknown as { __clocks: Record<string, number> }).__clocks;
+      return { cuts: s.fallCuts, frames: s.fallCutFrames, jumps: s.fallCutJumps, landedAt: s.landedAt, landedClock: s.landedClock, overClock: clocks.over };
+    });
+    expect(stats.cuts).toHaveLength(2);
+    // 第一次硬切就在墜落開始的第一格（秒數看畫面更新率，用格數判斷）
+    expect(stats.frames[0]).toBe(1);
+    // 第二次硬切在演出 0.55 秒（不早於 0.55，最多晚一格；無頭瀏覽器一格最多約 0.25 秒）
+    expect(stats.cuts[1]!).toBeGreaterThanOrEqual(0.55);
+    expect(stats.cuts[1]!).toBeLessThan(0.8);
+    // 兩次硬切那一格鏡頭真的跳到另一個鏡位（不是記了時間、鏡頭還留在原處）
+    expect(stats.jumps).toHaveLength(2);
+    expect(stats.jumps[1]!).toBeGreaterThan(0.5);
+    // landed 之後 0.6 秒（遊戲時間）出結果：用場景時鐘量（每格最多 0.1 秒，無頭瀏覽器的慢格不會拉長），容許一格的誤差
+    expect(stats.landedAt).not.toBeNull();
+    expect(times.over! - stats.landedAt!).toBeGreaterThanOrEqual(550);
+    expect(stats.overClock! - stats.landedClock!).toBeGreaterThanOrEqual(0.55);
+    expect(stats.overClock! - stats.landedClock!).toBeLessThan(0.75);
     await expect(page.getByTestId("final-panel")).toHaveAttribute("data-outcome", "fall");
-    await expect(page.getByTestId("final-reason")).toHaveText("踩空了");
+    await expect(page.getByTestId("final-reason")).toHaveText("走出迴廊外緣");
+    await expect(page.getByTestId("final-reason")).toHaveAttribute("data-fall", "edge");
     await expect(page.getByTestId("final-floor")).toHaveText("到第 1 層");
     await expect(page.getByTestId("final-soup")).toBeVisible();
     await expect(page.getByTestId("final-time")).toBeVisible();
@@ -411,7 +439,7 @@ test.describe("流程、畫面與結算", () => {
       await enter(page);
       await page.evaluate(() => {
         const s = window.__monkSoupTower.session;
-        s.setLine(window.__monkSoupTower.idealLine(s.layout)!);
+        s.setLine(window.__monkSoupTower.drawnLine(s.layout, s.layout.routes.near, "good"));
         s.depart();
       });
       await page.waitForTimeout(300);
@@ -439,15 +467,15 @@ test.describe("流程、畫面與結算", () => {
     }
   });
 
-  test("F7 溫度低於 50℃：溫度底色變藍、換成涼掉的圖示", async ({ page }) => {
+  test("F8 溫度低於 50℃：溫度底色變藍、換成涼掉的圖示", async ({ page }) => {
     await enter(page);
     await expect(page.getByTestId("icon-steam")).toBeVisible();
     await page.evaluate(() => {
-      // 溫度只在走路時降：直接設成走了 51 秒（80 − 0.6 × 51 = 49.4℃）
+      // 溫度只在走路時降：直接設成走了 76 秒（80 − 0.4 × 76 = 49.6℃）
       const s = window.__monkSoupTower.session;
-      s.setLine(window.__monkSoupTower.idealLine(s.layout)!);
+      s.setLine(window.__monkSoupTower.drawnLine(s.layout, s.layout.routes.near, "good"));
       s.depart();
-      s.walkTicks = 60 * 51;
+      s.walkTicks = 60 * 76;
     });
     await expect(page.getByTestId("hud-temp")).toHaveAttribute("data-cold", "true");
     await expect(page.getByTestId("icon-cold")).toBeVisible();
@@ -455,7 +483,7 @@ test.describe("流程、畫面與結算", () => {
 });
 
 test.describe("3D 效能", () => {
-  test("H5 H6 畫線與走路鏡頭 draw call < 100、三角形 < 5 萬；解析度倍率 ≤ 1.5", async ({ page }) => {
+  test("H7 H8 畫線、走路、墜落鏡頭 draw call < 100、三角形 < 5 萬；解析度倍率 ≤ 1.5", async ({ page }) => {
     await enter(page);
     const check = async (label: string) => {
       const stats = await page.evaluate(() => window.__monkSoupTower.scene.stats);
@@ -476,15 +504,28 @@ test.describe("3D 效能", () => {
       await check(`floor ${floor + 1} draw`);
       await page.evaluate(() => {
         const s = window.__monkSoupTower.session;
-        s.setLine(window.__monkSoupTower.idealLine(s.layout)!);
-        s.depart();
+        s.setLine(window.__monkSoupTower.drawnLine(s.layout, s.layout.routes.near, "good"));
       });
+      await page.waitForTimeout(300);
+      // 畫好線後有腳印與秒數
+      await check(`floor ${floor + 1} draw with ticks`);
+      await page.evaluate(() => window.__monkSoupTower.session.depart());
       await page.waitForTimeout(700);
       await check(`floor ${floor + 1} walk`);
     }
+    // 墜落：從第一層重來，走出外緣
+    await page.keyboard.press("Escape");
+    await page.getByTestId("restart-button").click();
+    await expect.poll(() => phase(page), { timeout: 20_000 }).toBe("draw");
+    await fallOff(page);
+    await expect.poll(() => phase(page), { timeout: 10_000 }).toBe("falling");
+    await page.waitForTimeout(400);
+    await check("fall start");
+    await page.waitForTimeout(1500);
+    if ((await phase(page)) === "falling") await check("fall drop");
   });
 
-  test("H7 進出遊戲 5 次：每次離開都釋放 WebGL（context 數不累積）", async ({ page }) => {
+  test("H9 進出遊戲 5 次：每次離開都釋放 WebGL（context 數不累積）", async ({ page }) => {
     await page.addInitScript(() => {
       const w = window as unknown as { __gl: { made: number; lost: number } };
       w.__gl = { made: 0, lost: 0 };
@@ -555,15 +596,18 @@ test.describe("紀錄與分享", () => {
     expect((await page.request.get(`${GAME}/r/AAAAAAAAAAAAAAAAAAAAAAA/card`)).status()).toBe(404);
   });
 
-  test("J8 第 1 版的成績連結：顯示「這是舊版的成績」，沒有「挑戰同一座塔」；成績圖照常產生", async ({ page }) => {
-    const code = "AQEAABDhA8AAAJxAA01H";
-    await openLink(page, `${GAME}/r/${code}`);
-    await expect(page.getByTestId("shared-banner")).toBeVisible();
-    await expect(page.getByTestId("legacy-note")).toHaveText("這是舊版的成績");
-    await expect(page.getByTestId("challenge-same")).toHaveCount(0);
-    const card = await page.request.get(`${GAME}/r/${code}/card`);
-    expect(card.status()).toBe(200);
-    expect(card.headers()["content-type"]).toContain("image/png");
+  test("J8 第 1、2 版的成績連結：顯示「這是舊版的成績」，沒有「挑戰同一座塔」；分數用當時的規則；成績圖照常產生", async ({ page }) => {
+    // 第 1 版：湯 960、40 秒、845 分。第 2 版（dbafd90 的程式實際產出）：湯 800、62℃、656 分 A（第 3 版規則會是 560 分 B）
+    for (const [code, score] of [["AQEAABDhA8AAAJxAA01H", "845"], ["AgEAABDhAyACbAAAyyACkOU", "656"]] as const) {
+      await openLink(page, `${GAME}/r/${code}`);
+      await expect(page.getByTestId("shared-banner")).toBeVisible();
+      await expect(page.getByTestId("shared-banner")).toContainText(score);
+      await expect(page.getByTestId("legacy-note")).toHaveText("這是舊版的成績");
+      await expect(page.getByTestId("challenge-same")).toHaveCount(0);
+      const card = await page.request.get(`${GAME}/r/${code}/card`);
+      expect(card.status(), code).toBe(200);
+      expect(card.headers()["content-type"]).toContain("image/png");
+    }
   });
 
   test("D3 J7 隨機模式：結算顯示塔號；分享連結有「挑戰同一座塔」，用同一個塔號開始", async ({ page, context }, info) => {
@@ -673,7 +717,7 @@ test.describe("多語系與版面", () => {
         await expect.poll(() => phase(page), { timeout: 20_000 }).toBe("draw");
         await page.evaluate(() => {
           const s = window.__monkSoupTower.session;
-          s.setLine(window.__monkSoupTower.idealLine(s.layout)!);
+          s.setLine(window.__monkSoupTower.drawnLine(s.layout, s.layout.routes.near, "good"));
         });
         await expect(page.getByTestId("redraw-button")).toBeVisible();
         expect(await problems(["redraw-button", "depart-button", "pause-button", "mute-button", "music-button"], true), `${prefix} hud`).toEqual([]);
@@ -689,7 +733,7 @@ test.describe("多語系與版面", () => {
     await enter(page);
     await page.evaluate(() => {
       const s = window.__monkSoupTower.session;
-      s.setLine(window.__monkSoupTower.idealLine(s.layout)!);
+      s.setLine(window.__monkSoupTower.drawnLine(s.layout, s.layout.routes.near, "good"));
     });
     for (const id of ["pause-button", "mute-button", "music-button", "redraw-button", "depart-button"]) {
       const element = page.getByTestId(id);
@@ -716,7 +760,7 @@ type Body = { fixed?: { score: number; timeMs: number } | null; random?: unknown
 
 async function postAsNew(context: BrowserContext | Page, bests: ReturnType<typeof best>[], extra: Record<string, unknown> = {}) {
   const syncId = `id-${unique()}`;
-  const response = await context.request.post(`${RECORDS}/sync`, { headers: { Origin: ORIGIN }, data: { rules: 2, syncId, playerId: null, bests, ...extra } });
+  const response = await context.request.post(`${RECORDS}/sync`, { headers: { Origin: ORIGIN }, data: { rules: 3, syncId, playerId: null, bests, ...extra } });
   return { response, syncId, body: (await response.json().catch(() => null)) as Body };
 }
 const mine = async (context: BrowserContext, player: string) =>
@@ -731,7 +775,7 @@ test.describe("帳號紀錄與排行榜 API", () => {
     expect(first.body).toMatchObject({ fixed: { score: 800, timeMs: 50_000 }, random: { score: 990, timeMs: 9000 } });
     const guestA = first.body!.guest!.playerId;
     const sync = (context: BrowserContext, bests: ReturnType<typeof best>[], playerId: string) =>
-      context.request.post(`${RECORDS}/sync`, { headers: { Origin: ORIGIN }, data: { rules: 2, syncId: `id-${unique()}`, playerId, bests } });
+      context.request.post(`${RECORDS}/sync`, { headers: { Origin: ORIGIN }, data: { rules: 3, syncId: `id-${unique()}`, playerId, bests } });
     expect(((await (await sync(a, [best(700, 1000)], guestA)).json()) as Body)!.fixed).toEqual({ score: 800, timeMs: 50_000 });
     expect(((await (await sync(a, [best(800, 40_000)], guestA)).json()) as Body)!.fixed).toEqual({ score: 800, timeMs: 40_000 });
     // 同一批重送：結果不變（冪等）
@@ -762,13 +806,13 @@ test.describe("帳號紀錄與排行榜 API", () => {
     const id = ok.body!.guest!.playerId;
     expect((await context.request.get(`${RECORDS}?player=${id}`)).status()).toBe(200);
     expect((await context.request.get(`${RECORDS}?player=someone-else`)).status()).toBe(409);
-    const mismatch = await context.request.post(`${RECORDS}/sync`, { headers: { Origin: ORIGIN }, data: { rules: 2, syncId: `id-${unique()}`, playerId: "someone-else", bests: [best(1)] } });
+    const mismatch = await context.request.post(`${RECORDS}/sync`, { headers: { Origin: ORIGIN }, data: { rules: 3, syncId: `id-${unique()}`, playerId: "someone-else", bests: [best(1)] } });
     expect(mismatch.status()).toBe(409);
-    const cross = await context.request.post(`${RECORDS}/sync`, { headers: { Origin: "https://evil.example" }, data: { rules: 2, syncId: `id-${unique()}`, playerId: id, bests: [best(1)] } });
+    const cross = await context.request.post(`${RECORDS}/sync`, { headers: { Origin: "https://evil.example" }, data: { rules: 3, syncId: `id-${unique()}`, playerId: id, bests: [best(1)] } });
     expect(cross.status()).toBe(403);
     // 合法的同步內容加上 JSON 空白：8 KB 以內照常收下，超過才回 413（分辨大小限制和格式錯誤）
     const padded = (size: number) => {
-      const body = JSON.stringify({ rules: 2, syncId: `id-${unique()}`, playerId: id, bests: [best(51)] });
+      const body = JSON.stringify({ rules: 3, syncId: `id-${unique()}`, playerId: id, bests: [best(51)] });
       return body.slice(0, -1) + " ".repeat(size - body.length) + "}";
     };
     const within = await context.request.post(`${RECORDS}/sync`, { headers: { Origin: ORIGIN, "content-type": "application/json" }, data: padded(8000) });
@@ -783,7 +827,7 @@ test.describe("帳號紀錄與排行榜 API", () => {
     const context = await newBrowser(browser);
     const first = await postAsNew(context, [best(900)]);
     await context.clearCookies();
-    const again = await context.request.post(`${RECORDS}/sync`, { headers: { Origin: ORIGIN }, data: { rules: 2, syncId: first.syncId, playerId: null, bests: [best(900)] } });
+    const again = await context.request.post(`${RECORDS}/sync`, { headers: { Origin: ORIGIN }, data: { rules: 3, syncId: first.syncId, playerId: null, bests: [best(900)] } });
     expect(((await again.json()) as Body)!.guest!.playerId).toBe(first.body!.guest!.playerId);
     await context.close();
   });
@@ -920,46 +964,112 @@ test.describe("玩完一局：訪客上榜", () => {
   });
 });
 
-test.describe("第 2 版：機關時鐘、腳印、柱子、舊版同步", () => {
-  test("F14 B24 F6 第 3 層有機關時鐘；畫好線有每秒腳印、出發後收掉；走路時擋住和尚的柱子會淡掉", async ({ page }) => {
+/** 跳到第 k 層（0 起算）的畫線階段 */
+async function jumpTo(page: Page, index: number) {
+  await page.evaluate((k) => {
+    const s = window.__monkSoupTower.session as unknown as { index: number; path: null; sim: null; phase: string };
+    s.index = k;
+    s.path = null;
+    s.sim = null;
+    s.phase = "draw";
+  }, index);
+}
+
+test.describe("第 3 版：步伐牌、風的時鐘、腳印、柱子、舊版同步", () => {
+  test("B25 F6 F2 畫好線有每秒腳印、出發後收掉；第 3 層沒有風的時鐘；走路時擋住和尚的柱子會淡掉", async ({ page }) => {
     await enter(page);
     await expect(page.getByTestId("hud-clock")).toHaveCount(0);
-    await page.evaluate(() => {
-      const s = window.__monkSoupTower.session as unknown as { index: number; path: null; sim: null; phase: string };
-      s.index = 2;
-      s.path = null;
-      s.sim = null;
-      s.phase = "draw";
-    });
-    await expect(page.getByTestId("hud-clock")).toBeVisible();
-    await expect(page.getByTestId("hud-clock")).toContainText("秒");
+    await jumpTo(page, 2);
+    await page.waitForTimeout(200);
+    await expect(page.getByTestId("hud-clock")).toHaveCount(0);
     await page.evaluate(() => {
       const s = window.__monkSoupTower.session;
-      s.setLine(window.__monkSoupTower.idealLine(s.layout)!);
+      s.setLine(window.__monkSoupTower.drawnLine(s.layout, s.layout.routes.near, "good"));
     });
     await expect.poll(() => page.evaluate(() => window.__monkSoupTower.scene.stats.ticks)).toBeGreaterThan(3);
     await page.getByTestId("depart-button").click();
     await expect.poll(() => page.evaluate(() => window.__monkSoupTower.scene.stats.ticks)).toBe(0);
-    const t0 = Number(await page.getByTestId("hud-clock").getAttribute("data-time"));
-    expect(t0).toBeLessThan(0.6);
     // 穿過殿堂時，至少有一段時間有柱子淡掉
     let faded = 0;
-    for (let i = 0; i < 40 && (await phase(page)) === "walk"; i++) {
+    for (let i = 0; i < 60 && (await phase(page)) === "walk"; i++) {
       faded = Math.max(faded, await page.evaluate(() => window.__monkSoupTower.scene.stats.faded));
       await page.waitForTimeout(100);
     }
     expect(faded).toBeGreaterThan(0);
   });
 
-  test("P12 T14 第 1 版的前端（沒帶規則版本）送來的紀錄 400、不寫入；帶規則版本照常上榜", async ({ browser }, info) => {
+  test("F14 B18 第 4 層有風的時鐘：畫線時反覆播放，出發時歸零", async ({ page }) => {
+    await enter(page);
+    await jumpTo(page, 3);
+    await expect(page.getByTestId("hud-clock")).toBeVisible();
+    await expect(page.getByTestId("hud-clock")).toContainText("秒");
+    await page.evaluate(() => {
+      const s = window.__monkSoupTower.session;
+      s.setLine(window.__monkSoupTower.drawnLine(s.layout, s.layout.routes.near, "good"));
+    });
+    await page.getByTestId("depart-button").click();
+    const t0 = Number(await page.getByTestId("hud-clock").getAttribute("data-time"));
+    expect(t0).toBeLessThan(0.6);
+    await page.waitForTimeout(600);
+    expect(Number(await page.getByTestId("hud-clock").getAttribute("data-time"))).toBeGreaterThan(t0);
+  });
+
+  test("B26 步伐牌：畫線時跟著筆尖、走路時在下方；疾奔畫的線顯示「疾奔」、徐行顯示「徐行」", async ({ page }, info) => {
+    test.skip(info.project.name !== "desktop", "滑鼠操作只在電腦測");
+    await enter(page);
+    // 畫線時：滑鼠按住慢慢拖，筆尖旁有步伐牌
+    const line = await page.evaluate(() => window.__monkSoupTower.idealLine(window.__monkSoupTower.session.layout)!);
+    const first = await screen(page, line[0]!);
+    await page.mouse.move(first.x, first.y);
+    await page.mouse.down();
+    for (const p of line.slice(1, 8)) {
+      const q = await screen(page, p);
+      await page.mouse.move(q.x, q.y, { steps: 2 });
+    }
+    await expect(page.getByTestId("pace-draft")).toBeVisible();
+    await page.mouse.up();
+    await expect(page.getByTestId("pace-draft")).toHaveCount(0);
+    for (const [style, pace, name] of [
+      ["sprint", "3", "疾奔"],
+      ["stroll", "0", "徐行"],
+    ] as const) {
+      await page.evaluate((st) => {
+        const s = window.__monkSoupTower.session;
+        s.setLine(window.__monkSoupTower.drawnLine(s.layout, s.layout.routes.far, st));
+        s.depart();
+      }, style);
+      const badge = page.getByTestId("pace-badge");
+      await expect(badge).toHaveAttribute("data-pace", pace, { timeout: 5000 });
+      await expect(badge).toHaveText(name);
+      await expect(badge).toHaveAttribute("aria-label", `步伐：${name}`);
+      await page.keyboard.press("Escape");
+      await page.getByTestId("restart-button").click();
+      await expect.poll(() => phase(page), { timeout: 20_000 }).toBe("draw");
+    }
+  });
+
+  test("P12 T14 第 1 版（沒帶規則版本）、第 2 版（rules 2）的前端送來的紀錄 400、不寫入；第 3 版照常上榜", async ({ browser }, info) => {
     test.skip(info.project.name !== "desktop", "API 只測一次");
     const context = await newBrowser(browser);
-    const old = await context.request.post(`${RECORDS}/sync`, { headers: { Origin: ORIGIN }, data: { syncId: `id-${unique()}`, playerId: null, bests: [best(990)] } });
+    const old = await context.request.post(`${RECORDS}/sync`, { headers: { Origin: ORIGIN }, data: { syncId: `id-${unique()}`, playerId: null, bests: [best(997)] } });
     expect(old.status()).toBe(400);
+    const v2 = await context.request.post(`${RECORDS}/sync`, { headers: { Origin: ORIGIN }, data: { rules: 2, syncId: `id-${unique()}`, playerId: null, bests: [best(998)] } });
+    expect(v2.status()).toBe(400);
     expect((await context.cookies()).find((c) => c.name === "gs_guest")).toBeUndefined();
-    const ok = await postAsNew(context, [best(60)]);
+    // 第 3 版：990 分、獨一無二的時間，一定排進前 100 名
+    const timeMs = 40_000 + (Date.now() % 9000);
+    const ok = await postAsNew(context, [best(990, timeMs)]);
     expect(ok.response.status()).toBe(200);
-    expect(ok.body?.fixed?.score).toBe(60);
+    expect(ok.body?.fixed?.score).toBe(990);
+    // 實際出現在公開榜：自己的名次那一列就是這筆成績；被拒絕的 997、998 不在榜上
+    const player = ok.body?.guest?.playerId as string;
+    const me = await mine(context, player);
+    expect(me.score).toBe(990);
+    expect(me.rank).not.toBeNull();
+    expect(me.rank!).toBeLessThanOrEqual(100);
+    const top = (await (await context.request.get(`${LB}?scope=fixed`)).json()) as { rows: { rank: number; score: number; timeMs: number }[] };
+    expect(top.rows.find((row) => row.rank === me.rank && row.timeMs === timeMs)?.score).toBe(990);
+    expect(top.rows.some((row) => row.score === 997 || row.score === 998)).toBe(false);
     await context.close();
   });
 });

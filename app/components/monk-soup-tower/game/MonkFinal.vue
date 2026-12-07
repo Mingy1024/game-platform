@@ -22,6 +22,12 @@ const text = computed(() => game.value.text);
 const locale = computed(() => game.value.locale);
 const result = computed(() => game.value.snapshot.value.result!);
 const success = computed(() => result.value.outcome === "summit");
+/** 失敗的原因（F10）：三種摔法或湯灑光 */
+const reason = computed(() => {
+  const r = result.value;
+  if (r.outcome !== "fall") return text.value.final.reasonEmpty;
+  return r.fall === "hole" ? text.value.final.reasonHole : r.fall === "rot" ? text.value.final.reasonRot : text.value.final.reasonEdge;
+});
 /** 超過 30 分鐘的一局成績代碼放不下：照常結算，只是不能分享 */
 const canShare = computed(() => success.value && shareable(result.value.timeMs));
 
@@ -104,7 +110,7 @@ const secondary = { minHeight: `max(44px, ${u(52)})`, borderRadius: u(16), backg
       </template>
       <template v-else>
         <div class="flex flex-col" :style="{ gap: u(2) }">
-          <h2 data-testid="final-reason" :style="{ fontSize: u(26), fontWeight: 900 }">{{ result.outcome === "fall" ? text.final.reasonFall : text.final.reasonEmpty }}</h2>
+          <h2 data-testid="final-reason" :data-fall="result.fall ?? ''" :style="{ fontSize: u(26), fontWeight: 900 }">{{ reason }}</h2>
           <p data-testid="final-floor" :data-floor="result.floor" :style="{ fontSize: u(17), fontWeight: 700, color: 'var(--monk-ink-soft)' }">{{ fmt(text.final.reached, { floor: result.floor }) }}</p>
         </div>
       </template>

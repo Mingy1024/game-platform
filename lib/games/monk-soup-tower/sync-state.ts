@@ -12,11 +12,13 @@ import type { Mode } from "./tower";
  * - inbox（INBOX_PREFIX＋隨機代碼）：玩完一局時新增一個新 key，不改共用 key；由鎖裡的同步收走並刪除。
  *   玩完一局的當下不在鎖裡，所以只能新增、不能改 pending。
  */
-export const PENDING_KEY = "game-station:monk-soup-tower:pending:v2";
-export const INBOX_PREFIX = "game-station:monk-soup-tower:run2:";
-/** 第 1 版的待上傳與 inbox（規則不同，丟掉不送，P12）：鎖裡的 collectInbox 刪掉 */
-export const LEGACY_PENDING_KEY = "game-station:monk-soup-tower:pending:v1";
-export const LEGACY_INBOX_PREFIX = "game-station:monk-soup-tower:run:";
+export const PENDING_KEY = "game-station:monk-soup-tower:pending:v3";
+export const INBOX_PREFIX = "game-station:monk-soup-tower:run3:";
+/** 第 1、2 版的待上傳與 inbox（規則不同，丟掉不送，P12）：鎖裡的 collectInbox 刪掉 */
+export const LEGACY_PENDING_KEYS = ["game-station:monk-soup-tower:pending:v1", "game-station:monk-soup-tower:pending:v2"] as const;
+export const LEGACY_INBOX_PREFIXES = ["game-station:monk-soup-tower:run:", "game-station:monk-soup-tower:run2:"] as const;
+const isLegacyKey = (key: string | null): boolean =>
+  key !== null && ((LEGACY_PENDING_KEYS as readonly string[]).includes(key) || LEGACY_INBOX_PREFIXES.some((prefix) => key.startsWith(prefix)));
 
 /**
  * 送出中、還沒確認的那一批：送給誰（owner）、送了哪些。送出前寫入；成功或伺服器明確沒寫時恢復；
@@ -178,8 +180,8 @@ export function readInbox(store: Store | null): { batch: BestEntry[]; keys: stri
   try {
     for (let i = 0; i < store.length; i++) {
       const key = store.key(i);
-      // 第 1 版的待上傳與 inbox：只收 key（收走時刪掉），內容不併入（P12）
-      if (key === LEGACY_PENDING_KEY || key?.startsWith(LEGACY_INBOX_PREFIX)) {
+      // 第 1、2 版的待上傳與 inbox：只收 key（收走時刪掉），內容不併入（P12）
+      if (key !== null && isLegacyKey(key)) {
         keys.push(key);
         continue;
       }

@@ -61,3 +61,25 @@
 - 腳本：`gen_monk_v2.py`（各 3 版，seed 11、22、33），結果在 `outputs\monk-soup-tower-v2\`；匯出 `export_monk_v2.py`（沒有 picks.json 時用第 1 版）。
 - 選片頁：https://claude.ai/artifact/LbzzWk1pDQKYJqc61BWWYC（`picks/<名稱>`）。
 - 選片結果（`outputs\\monk-soup-tower-v2\\picks.json`）：鐘槌擺動第 3 版、鐘槌撞到第 3 版、一陣風第 1 版、屋簷噴水第 3 版。4 個 MP3 共 79.7 KB，音效合計約 614 KB。
+
+## 第 3 版新增音效（2026-12-06）
+
+設計稿第 46 題：差一點加心跳與「鬆一口氣」；第 51 題拿掉 `bell-swing`、`bell-hit`、`eave-spray`（第 3 版沒有鐘槌與屋簷機關）。其餘音效與背景音樂沿用。
+
+| 檔名 | 用途 | 長度 | 提示詞 |
+|---|---|---|---|
+| `heartbeat.mp3` | 差一點慢動作期間（0.55 秒）；摔下去時和 `fall` 一起播 | 0.9 s | TrackType: SFX, a single deep muffled heartbeat, two low thumps lub-dub, tense suspense moment in a casual game, close and soft, clean low end, no voices, no music |
+| `relief.mp3` | 差一點結束、恢復正常速度時 | 1.1 s | TrackType: SFX, a gentle relieved release cue: a soft airy whoosh settling down with a light descending wooden wind chime sparkle, calm and warm, short natural decay, no voices, no music |
+
+「鬆一口氣」不用人聲嘆氣（負面提示詞排除人聲），改用氣流加風鈴表現放鬆。
+
+- 腳本：`gen_monk_v3.py`（各 3 版，seed 11、22、33），結果在 `outputs\monk-soup-tower-v3\`。
+- 選片頁：https://claude.ai/artifact/2h4yBdna4U31cpL691Bu2k（`picks/heartbeat`、`picks/relief`；`take: 0` 表示重新生成）。
+- 第一輪選片：心跳選第 3 版；鬆一口氣第 1～3 版只換 seed、聽起來差不多，使用者要求重生且每版要不同方向。
+- 鬆一口氣第 4～6 版（seed 44、55、66，`TAKE0=4`），每版一個方向：
+  - 第 4 版（沉穩）：TrackType: SFX, a single soft brass singing bowl tap with a warm resonant ring that slowly settles, calm and soothing release of tension, gentle natural decay, no voices, no music
+  - 第 5 版（俏皮）：TrackType: SFX, two bright ascending marimba notes resolving to a happy major interval, a cheerful phew-that-was-close cue for a casual game, light and bouncy, short tail, no voices, no music
+  - 第 6 版（喜感）：TrackType: SFX, a soft long whoosh of air slowly releasing like a small balloon gently deflating, comedic loosening of tension, airy and smooth, fades out softly, no voices, no music
+- 選片結果（`outputs\monk-soup-tower-v3\picks.json`）：心跳第 3 版、鬆一口氣第 5 版（馬林巴上揚音）。
+- 匯出 `export_monk_v3.py` → `public/games/monk-soup-tower/0.1.0/sfx/heartbeat.mp3`（13.3 KB）、`relief.mp3`（16.2 KB）。
+- 實作第 3 版時刪掉 `bell-swing.mp3`、`bell-hit.mp3`、`eave-spray.mp3`（共 51.2 KB）後，音效合計 592.6 KB，在 600 KB 上限內。

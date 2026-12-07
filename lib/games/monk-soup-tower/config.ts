@@ -15,8 +15,8 @@ export const FLOORS = 5;
 export const DRAW = {
   /** 起點要在和尚腳下幾單位內 */
   startRadius: 0.9,
-  /** 樓梯口金色圓圈的半徑 */
-  goalRadius: 0.7,
+  /** 樓梯口金色圓圈的半徑（第 3 版 0.55） */
+  goalRadius: 0.55,
   /** 放開後每隔幾單位取一點 */
   resample: 0.3,
   /** 模擬用的細分間距（平滑曲線上每隔幾單位一點） */
@@ -25,25 +25,41 @@ export const DRAW = {
   maxRawPoints: 2000,
 } as const;
 
-/** 走路（B5、B18）：出發後固定 0.25 秒起步到 1.6 單位／秒，之後等速，不能停 */
+/**
+ * 走路（B5–B7，第 3 版）：每一段的走路速度 ＝ 畫那一段的速度（0.3 單位視窗平均）× 0.45，限制在 0.8～3.0；
+ * 加減速每秒最多 4 單位／秒，出發用 0.25 秒起步。2× 快轉拿掉（第 47 題）。
+ */
 export const WALK = {
-  speed: 1.6,
-  accelSeconds: 0.25,
-  /** 快轉倍率：只讓每個畫面多跑一倍模擬步數 */
-  fastForward: 2,
+  /** 畫線速度 → 走路速度的倍率 */
+  gain: 0.45,
+  min: 0.8,
+  max: 3.0,
+  /** 算畫線速度用的視窗（沿線長度） */
+  span: 0.3,
+  /** 加減速上限（單位／秒²） */
+  accel: 4,
+  /** 起步秒數：出發後 0.25 秒內線性起步到路線速度 */
+  startSeconds: 0.25,
 } as const;
 
-/** 湯面（B6–B10） */
+/** 步伐牌（B26）：徐行 < 1.2、快步 1.2～1.8、小跑 1.8～2.4、疾奔 ≥ 2.4；邊界屬於較快的一段 */
+export const PACE = { thresholds: [1.2, 1.8, 2.4] } as const;
+
+/** 湯面（B8–B12，第 3 版） */
 export const SOUP = {
   /** 彈簧與阻尼 */
-  k: 40,
-  c: 6,
-  /** 灑出門檻（rad） */
-  thetaMax: 0.35,
-  /** 超過門檻的部分每 rad 每秒灑掉幾 %（(|θ| − 0.35) × 25%／秒） */
-  spillPerRad: 25,
-  /** 驅動 a 的增益：轉彎 v²×曲率、坡度變化、前後加減速 */
-  turnGain: 6,
+  k: 30,
+  c: 3.4,
+  /** 灑出門檻（rad）：超過就灑一次 */
+  thetaMax: 0.42,
+  /** 一次灑幾（千分比，6%） */
+  spillAmount: 60,
+  /** 灑完湯面回彈到門檻的幾成 */
+  spillRebound: 0.35,
+  /** 兩次灑之間至少隔幾秒 */
+  spillCooldown: 0.3,
+  /** 驅動 a 的增益：轉彎 v²×曲率×9、坡度變化、前後加減速（起步） */
+  turnGain: 9,
   slopeGain: 3,
   accelGain: 1.5,
   /** 滑區：a × 2、c × 0.5（B9） */
@@ -75,8 +91,8 @@ export const DECAL = {
 export const TEMP = {
   /** 開局溫度（℃） */
   start: 80,
-  /** 走路時每秒降幾度（用模擬時間；畫線、過層、暫停都不降，C1） */
-  perSecond: 0.6,
+  /** 走路時每秒降幾度（用模擬時間；畫線、過層、暫停、墜落演出都不降，C1）。設計稿 0.8，實測路線比設計稿量的長 1.43 倍，2026-12-06 使用者決定改 0.4 */
+  perSecond: 0.4,
   /** 低於這個溫度算涼掉 */
   cold: 50,
   /** 分段：≥70 熱騰騰、60–70 還很熱、50–60 溫溫的、<50 涼掉了 */
@@ -86,10 +102,11 @@ export const TEMP = {
 
 export const SCORE = {
   max: 1000,
-  /** 涼掉時的係數 */
-  coldFactor: 0.5,
-  /** 評級門檻（邊界屬於較高的一級） */
-  grades: { S: 740, A: 620, B: 450 },
+  /** 溫度係數：50℃ 時 0.5、80℃ 時 1.0；涼掉時 0.4（C3） */
+  factorAt50: 0.5,
+  coldFactor: 0.4,
+  /** 評級門檻（邊界屬於較高的一級，C5）。設計稿暫定 720／600／420，實測後重訂 */
+  grades: { S: 580, A: 480, B: 360 },
 } as const;
 
 /** 紀錄的上限（P5）：時間 1 秒～30 分鐘 */
@@ -116,12 +133,19 @@ export const TOWER = {
   wallHeight: 1.1,
 } as const;
 
-/** 鏡頭（F4、F5、G1、G5） */
+/** 鏡頭（F4、F5、G1、G2、G7） */
 export const CAMERA = {
-  /** 畫線：整層近俯視，俯角 70°、垂直視角 36°，水平放進 11.5 單位 */
-  draw: { tilt: 70, fov: 36, width: 11.5, target: [0, 0, 0.35] as const },
-  /** 走路：塔外斜上方，仰角 52°、距離 12、垂直視角 52°；看和尚前方 1.2、往塔心 1.8；離塔心 1.6 以內沿用上一個方向 */
-  walk: { elevation: 52, distance: 12, fov: 52, ahead: 1.2, inward: 1.8, lookY: 0.5, keepRadius: 1.6, follow: 4 },
+  /** 畫線：整層近俯視，俯角 68°、垂直視角 36°，水平放進 11.5 單位 */
+  draw: { tilt: 68, fov: 36, width: 11.5, target: [0, 0, 0.35] as const },
+  /**
+   * 走路：和尚後方 3.7、往塔外 2.2、高 2.4，看和尚前方 2.0；垂直視角 50；跟隨每秒 3 的指數平滑；離塔心 1.6 以內沿用上一個「往外」方向。
+   * 規格原本是 3.0／1.9／1.95／1.8，和尚放大 1.25 倍後擋住前方的路，距離跟著拉開（偏離清單）。
+   */
+  walk: { behind: 3.7, outward: 2.2, height: 2.4, ahead: 2.0, lookY: 0.4, fov: 50, keepRadius: 1.6, follow: 3 },
+  /** 墜落：正面特寫在和尚前方 4.2、略偏塔外 0.9、高 1.7；0.55 秒後切到塔外跟著往下掉 */
+  fall: { front: 4.2, side: 0.9, height: 1.7, fov: 46, closeSeconds: 0.55 },
+  /** 鏡頭離任何碰撞體至少多遠（R6） */
+  clearance: 0.25,
   /** 出發時從畫線鏡頭移到跟拍的秒數 */
   toWalkSeconds: 0.7,
   /** 過層：繞塔螺旋上升 */
@@ -133,22 +157,26 @@ export const CAMERA = {
 /** 擋住和尚的柱子（F6）：在鏡頭到和尚的連線 0.75＋柱寬一半以內、比和尚近，0.1 秒內淡到 25% */
 export const FADE = { margin: 0.75, opacity: 0.25, seconds: 0.1 } as const;
 
-/** 腳印（B24）：每走 1 秒（1.6 單位）一對腳印＋秒數 */
+/** 腳印（B25）：每走 1 秒一對腳印＋秒數，標籤在線外側 */
 export const TICKS = { labelOffset: 0.42 } as const;
 
-/** 機關（B19–B22）。時鐘在按出發時歸零 */
+/** 定時風（B17、B18，第 3 版只留風，只在第 4、5 層）。時鐘在按出發時歸零：每 5 秒吹 2 秒（第 2～4 秒） */
 export const MECH = {
-  hammer: { period: 3.6, spill: 120, kick: 3.2, cooldown: 1.2, reach: 0.6, rope: 1.85, amp: 0.78 },
-  wind: { period: 5, from: 3, to: 5, push: 4 },
-  spray: { period: 4, from: 2, to: 3, chill: 5 },
-  /** 畫線時機關反覆播放：沒畫線時三個週期；畫了線是 max(兩個週期, 路線走完秒數 + 0.6) */
+  wind: { period: 5, from: 2, to: 4, push: 4 },
+  /** 畫線時風反覆播放：沒畫線時三個週期；畫了線是 max(兩個週期, 路線走完秒數 + 0.6) */
   loopTail: 0.6,
-  /** 畫線時機關音效的音量（M6） */
+  /** 畫線時風聲的音量（M6） */
   drawVolume: 0.3,
 } as const;
 
-/** 規則版本：成績代碼、同步請求都帶著，第 1 版的成績不混進來（J3、P12） */
-export const RULES_VERSION = 2;
+/** 失修（B15、B16）：腐板在同一片上累積停留 0.65 秒就塌（第 54 題） */
+export const DECAY = { rotSeconds: 0.65 } as const;
+
+/** 差一點（B19、B20）：離破洞／外緣 0.35 以內，或 |θ| 到門檻的 85%；每層最多 3 次、兩次至少隔 1.2 秒；慢動作 0.55 秒、0.25 倍速、前後 0.15 秒漸變 */
+export const NEAR = { margin: 0.35, tiltRatio: 0.85, perFloor: 3, gap: 1.2, seconds: 0.55, scale: 0.25, ease: 0.15 } as const;
+
+/** 規則版本：成績代碼、同步請求都帶著，第 1、2 版的成績不混進來（J3、P12） */
+export const RULES_VERSION = 3;
 
 /** 畫面安全區（D7）：390×844 的手機畫面，上方 HUD 140 px、下方按鈕 100 px */
 export const SAFE = { width: 390, height: 844, top: 140, bottom: 100 } as const;
@@ -156,10 +184,17 @@ export const SAFE = { width: 390, height: 844, top: 140, bottom: 100 } as const;
 /** 層數牌（G1）：淡入、停、淡出 */
 export const CARD = { fadeIn: 0.3, hold: 0.8, fadeOut: 0.3 } as const;
 
-/** 結局動畫（G3、G4） */
+/** 結局動畫（G7、G9） */
 export const ENDING = {
-  /** 摔下去的慢動作秒數，之後顯示結算 */
-  fallSeconds: 0.6,
+  /**
+   * 摔下去：先慢動作 0.55 秒（正面特寫），之後的墜落演出由場景決定，沒入雲海或停下（landed）後 0.6 秒出結果卡。
+   * fallMaxSeconds 只是場景沒回報時的保底（例如分頁被丟到背景），不是演出長度：從屋簷一路滾下去的墜落要將近 12 秒才沒入雲海（Codex 第 3 版審查第 4 輪）
+   */
+  fallCloseSeconds: 0.55,
+  fallMaxSeconds: 16,
+  fallAfterSea: 0.6,
+  /** 減少動態效果時：畫面淡出 0.6 秒後顯示結果 */
+  fallReducedSeconds: 0.6,
   /** 湯灑光：停一下再結算 */
   emptySeconds: 0.8,
   /** 送達塔頂：鐘晃、塔剎發光的時間，之後顯示結算 */

@@ -1,15 +1,17 @@
 import { LIMITS, RULES_VERSION, SEED, TEMP } from "./config";
-import { displayTemp, gradeOf, scoreOf, tempBand, tempFactor, type Grade, type TempBand } from "./scoring";
+import { displayTemp, gradeOf, legacyGradeOf, legacyScoreOf, legacyTempFactor, scoreOf, tempBand, type Grade, type TempBand } from "./scoring";
 import type { Mode } from "./tower";
 
 /**
  * 成績代碼（J3）：把送達塔頂的一局編進網址，分享連結不需要資料庫。
- * 第 2 版的內容是規則版本、模式、塔號（隨機模式）、湯量（千分比）、溫度（0.1℃）、總時間、得分與是否破紀錄。
- * 溫度不再能從時間算出來（只在走路時降、被噴水另外降），所以直接編進去；得分一定要等於「湯量與溫度算出來的分數」。
- * 第 1 版的代碼（2026-11-28～11-30 分享出去的）照舊解得開，但標成舊版（J8）：顯示「這是舊版的成績」、不提供挑戰同一座塔。
+ * 第 2、3 版的內容是規則版本、模式、塔號（隨機模式）、湯量（千分比）、溫度（0.1℃）、總時間、得分與是否破紀錄。
+ * 溫度不能從時間算出來（只在走路時降），所以直接編進去；得分一定要等於「湯量與溫度算出來的分數」。
+ * 第 1 版（2026-11-28～11-30）、第 2 版（11-30～12-06）分享出去的代碼照舊解得開，但標成舊版（J8）：
+ * 顯示「這是舊版的成績」、不提供挑戰同一座塔，分數與評級照當時的規則算。
  * 被改過、格式不對都回傳 null。
  */
 const V1 = 1;
+const V2 = 2;
 const V1_BYTES = 1 + 1 + 4 + 2 + 4 + 2 + 1;
 const BYTES = 1 + 1 + 4 + 2 + 2 + 4 + 2 + 1;
 
@@ -26,7 +28,7 @@ export type SharedRun = {
   newRecord: boolean;
 };
 
-export type DecodedRun = SharedRun & { band: TempBand; grade: Grade; /** 第 1 版規則的成績 */ legacy: boolean };
+export type DecodedRun = SharedRun & { band: TempBand; grade: Grade; /** 舊版（第 1、2 版）規則的成績 */ legacy: boolean };
 
 function checksum(bytes: Uint8Array, length: number): number {
   let sum = 0x6b;
@@ -52,10 +54,10 @@ function fromBase64Url(text: string): Uint8Array | null {
 
 const tenths = (celsius: number) => Math.max(0, Math.min(TEMP.start * 10, Math.round(celsius * 10)));
 
-export function encodeRun(run: SharedRun): string {
+export function encodeRun(run: SharedRun, version: number = RULES_VERSION): string {
   const bytes = new Uint8Array(BYTES);
   const view = new DataView(bytes.buffer);
-  view.setUint8(0, RULES_VERSION);
+  view.setUint8(0, version);
   view.setUint8(1, (run.mode === "random" ? 1 : 0) | (run.newRecord ? 2 : 0));
   view.setUint32(2, run.mode === "random" ? (run.seed ?? 0) : 0);
   view.setUint16(6, Math.max(0, Math.min(1000, Math.round(run.soup))));
@@ -69,8 +71,7 @@ export function encodeRun(run: SharedRun): string {
 /** 第 1 版的規則：溫度從開局就每秒降 0.3℃（含畫線），評級 820／680／480 */
 const v1Temp = (ms: number) => Math.max(0, TEMP.start - (0.3 * ms) / 1000);
 const v1Display = (ms: number) => Math.floor(v1Temp(ms) * 10 + 1e-9) / 10;
-const v1Score = (soup: number, ms: number) => Math.max(0, Math.min(1000, Math.round(Math.max(0, Math.min(1000, soup)) * tempFactor(v1Temp(ms)))));
-const v1Grade = (score: number): Grade => (score >= 820 ? "S" : score >= 680 ? "A" : score >= 480 ? "B" : "C");
+const v1Score = (soup: number, ms: number) => Math.max(0, Math.min(1000, Math.round(Math.max(0, Math.min(1000, soup)) * legacyTempFactor(v1Temp(ms)))));
 
 /** 第 1 版的代碼（測試用：產生一個舊版代碼） */
 export function encodeLegacyRun(run: Omit<SharedRun, "temp">): string {
@@ -115,18 +116,19 @@ export function decodeRun(code: string): DecodedRun | null {
     const run = { ...head, soup, timeMs, score };
     if (encodeLegacyRun(run) !== code) return null;
     const temp = v1Display(timeMs);
-    return { ...run, temp, band: tempBand(temp), grade: v1Grade(score), legacy: true };
+    return { ...run, temp, band: tempBand(temp), grade: legacyGradeOf(score, 1), legacy: true };
   }
 
-  if (version !== RULES_VERSION || bytes.length !== BYTES) return null;
+  if ((version !== RULES_VERSION && version !== V2) || bytes.length !== BYTES) return null;
+  const legacy = version === V2;
   const soup = view.getUint16(6);
   const temp = view.getUint16(8) / 10;
   const timeMs = view.getUint32(10);
   const score = view.getUint16(14);
   if (soup > 1000 || temp > TEMP.start || timeMs < LIMITS.minTimeMs || timeMs > LIMITS.maxTimeMs) return null;
-  if (score !== scoreOf(soup, temp)) return null;
+  if (score !== (legacy ? legacyScoreOf(soup, temp) : scoreOf(soup, temp))) return null;
   const run: SharedRun = { ...head, soup, temp: displayTemp(temp), timeMs, score };
   // 只接受正規的編碼：同一份成績不能有好幾種寫法
-  if (encodeRun(run) !== code) return null;
-  return { ...run, band: tempBand(run.temp), grade: gradeOf(score), legacy: false };
+  if (encodeRun(run, version) !== code) return null;
+  return { ...run, band: tempBand(run.temp), grade: legacy ? legacyGradeOf(score, 2) : gradeOf(score), legacy };
 }

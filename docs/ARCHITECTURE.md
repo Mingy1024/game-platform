@@ -22,7 +22,7 @@ app/                      Nuxt 前端
   games/precise-stop/     Phaser 場景（scene.ts）、音效（sound.ts）、標籤（labels.ts）、共用（shared.ts）
   games/office-escape/    three.js 場景（scene.ts）、角色庫（characters.ts，設計稿 F1 移植）、音效（sound.ts）、共用（shared.ts）
   games/mine-descent/     Phaser 4 場景（scene.ts）、程式產生的 SVG 美術（art.ts）、音效（sound.ts）、共用（shared.ts）
-  games/monk-soup-tower/  three.js 場景（scene.ts）、塔與和尚的程式建模（tower-model.ts）、音效（sound.ts）、共用（shared.ts）
+  games/monk-soup-tower/  three.js 場景（scene.ts）、塔的程式建模（tower-model.ts）、和尚（monk-model.ts）、音效（sound.ts）、共用（shared.ts）
   layouts/default.vue     頁首、主要內容、頁尾
   middleware/locale-home.global.ts  首頁語言轉址（前端導航）
   pages/                  路由頁面（[locale]/ 是其他語言的前綴版本）
@@ -35,7 +35,7 @@ lib/                      與框架無關的 TypeScript（可直接單元測試�
   games/precise-stop/     物理、計分、路線、自動駕駛、紀錄、排行榜、成績代碼、分享卡
   games/office-escape/    固定路線與隨機、模擬（固定步長）、計分、自動駕駛、紀錄與同步（pending／inbox）、排行榜、成績代碼、分享卡
   games/mine-descent/     岩板產生（保證有路）、模擬（固定步長）、計分、自動駕駛、紀錄與同步（pending／inbox）、排行榜（最深／最高分）、成績代碼、分享卡
-  games/monk-soup-tower/  版型與地面判定、路線平滑、湯面模擬（60 Hz）、計分、鏡頭與投影、找路（寬度檢查與自動駕駛）、紀錄與同步、排行榜（固定關卡）、成績代碼、分享卡
+  games/monk-soup-tower/  版型與地面判定（破洞、腐板、欄杆）、路線平滑與速度表、湯面模擬（60 Hz）、計分、鏡頭與投影、找路與自動駕駛（drive.ts）、塔的共用幾何（geometry.ts，畫面與碰撞同一份）、墜落物理（fall.ts）、紀錄與同步、排行榜（固定關卡）、成績代碼、分享卡
   i18n/                   七種語言（locales.ts）與字典（dictionaries/）
   flags.ts                功能開關（建置時決定）
   routes.ts               網站有哪些網址（404 判斷與預先產生清單共用）
@@ -172,7 +172,7 @@ PK `(player_id, mode, date_key)`；`mode` 為 `daily`／`all`，`date_key` 為�
 PK `(player_id, mode)`；`mode` 為 `score`（最高分）／`depth`（最深公尺）；`score`（那一種的數值）、`achieved_at`。索引 `(mode, score DESC)`。**沒有日期、累計次數與同步批次表**：只取高值，重送一定冪等（見 `docs/plans/archive/mine-descent.md`）。訪客併進帳號時 `mergeGuest` 一起併這張表。
 
 ### `monk_soup_tower_bests`
-PK `(player_id, mode)`；`mode` 為 `fixed`（固定關卡）／`random`（隨機模式）；`score`（0～1000）、`time_ms`（總時間）、`achieved_at`。索引 `(mode, score DESC, time_ms)`。分數高的較好、同分時間短的較好；不存湯量、溫度、路線，最高到達層數只存本機（見 `docs/plans/monk-soup-tower.md`）。訪客併進帳號時 `mergeGuest` 一起併這張表。
+PK `(player_id, mode)`；`mode` 為 `fixed`（固定關卡）／`random`（隨機模式）；`score`（0～1000）、`time_ms`（總時間）、`achieved_at`。索引 `(mode, score DESC, time_ms)`。分數高的較好、同分時間短的較好；不存湯量、溫度、路線，最高到達層數只存本機（見 `docs/plans/monk-soup-tower.md`）。規則改版時用新 migration 清空（0009 第 2 版、0010 第 3 版）。訪客併進帳號時 `mergeGuest` 一起併這張表。
 
 ### `play_counts`
 PK `game`（遊戲 slug）、`count`。各遊戲累計遊玩次數（所有玩家加總）。**只存遊戲代號與總數，不存玩家、IP、時間**；程式不直接改，由下面的觸發器加一（見 `docs/plans/play-count.md`）。

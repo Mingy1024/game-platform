@@ -159,17 +159,21 @@ export class MonkSound {
   }
 
   /** 每一格呼叫：畫線時沙沙聲跟著手指速度（px／秒），走路時湯晃聲跟著 |θ|；不在對應的階段就收掉 */
-  update(drawingSpeed: number | null, tilt: number | null): void {
+  update(drawingSpeed: number | null, tilt: number | null, slow: { gain: number; rate: number } | null = null): void {
     const ctx = this.ctx;
     if (!ctx || this.disposed) return;
     if (this.brush) this.brush.gain.gain.setTargetAtTime(drawingSpeed === null ? 0 : brushGain(drawingSpeed) * SOUND_GAIN["brush-loop.wav"], ctx.currentTime, SMOOTH);
-    if (this.slosh) this.slosh.gain.gain.setTargetAtTime(tilt === null ? 0 : sloshGain(tilt) * SOUND_GAIN["slosh-loop.wav"], ctx.currentTime, SMOOTH);
+    if (this.slosh) {
+      // 差一點的慢動作時湯晃聲也壓低、放慢（M6）
+      this.slosh.gain.gain.setTargetAtTime(tilt === null ? 0 : sloshGain(tilt) * SOUND_GAIN["slosh-loop.wav"] * (slow?.gain ?? 1), ctx.currentTime, SMOOTH);
+      this.slosh.source.playbackRate.setTargetAtTime(slow?.rate ?? 1, ctx.currentTime, SMOOTH);
+    }
   }
 
-  /** 灑湯：潑灑聲，緊接著燙到塔的滋聲 */
-  spill(): void {
-    this.play("spill.mp3");
-    this.play("sizzle.mp3", { delay: SIZZLE_DELAY });
+  /** 灑湯：潑灑聲，緊接著燙到塔的滋聲；慢動作時兩聲都壓低放慢（M6） */
+  spill(slow: { gain: number; rate: number } | null = null): void {
+    this.play("spill.mp3", slow ?? {});
+    this.play("sizzle.mp3", { delay: SIZZLE_DELAY / (slow?.rate ?? 1), ...(slow ?? {}) });
   }
 
   play(name: OneShot | "sizzle.mp3", options: { delay?: number; rate?: number; gain?: number } = {}): void {

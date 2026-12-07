@@ -29,7 +29,7 @@ const best = z.strictObject({
   timeMs: z.number().int().min(LIMITS.minTimeMs).max(LIMITS.maxTimeMs),
   achievedAt: z.number().int().min(0),
 });
-/** rules：規則版本。第 1 版的前端（還開著的舊分頁）不帶這個欄位，整批 400、不寫入（P12） */
+/** rules：規則版本，只收第 3 版。第 1 版的前端（還開著的舊分頁）不帶這個欄位、第 2 版帶 2，整批 400、不寫入（P12） */
 const syncSchema = z.strictObject({
   rules: z.literal(RULES_VERSION),
   syncId: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/),

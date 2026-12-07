@@ -7,15 +7,15 @@ import { readMonkMine, readMonkTop } from "@/server/utils/leaderboard";
 import { dictionaries } from "@/lib/i18n/dictionaries";
 import { LOCALES } from "@/lib/i18n/locales";
 import { dedupeBests, isAcceptable, overlay, parseAccountRecords, parseSyncBody, type BestEntry } from "../account-records";
-import { SCOPES, isScope, parseMine, parseTop, periodOf } from "../leaderboard";
+import { SCOPES, isScope, parseMine, parseTop, periodOf, topCachePath } from "../leaderboard";
 import { localBest } from "../leaderboard-client";
 import { gameMetadata, sharedBanner, sharedMetadata } from "../meta";
-import { applyRun, emptyRecords, LEGACY_KEY, loadRecords, mergeLocal, mergeRecords, parseRecords, RECORDS_KEY, saveRun, SUMMIT_FLOOR, type Store } from "../records";
+import { applyRun, emptyRecords, LEGACY_KEYS, loadRecords, mergeLocal, mergeRecords, parseRecords, RECORDS_KEY, saveRun, SUMMIT_FLOOR, type Store } from "../records";
 import { scoreOf } from "../scoring";
 import { shareable } from "../config";
 import { decodeRun, encodeLegacyRun, encodeRun } from "../share-code";
-import { AUDIO_READY, SOUND_FILES, sloshGain, soundFor, tickTimes } from "../sound-mix";
-import { addToInbox, dropForeignInflight, LEGACY_INBOX_PREFIX, LEGACY_PENDING_KEY, loadPending, markInflight, parsePending, prune, readInbox, removeConfirmed, removeInbox, resetPending, runEntries, savePending, withBests } from "../sync-state";
+import { AUDIO_READY, SOUND_FILES, sloshGain, soundFor, soundsFor, tickTimes } from "../sound-mix";
+import { addToInbox, dropForeignInflight, LEGACY_INBOX_PREFIXES, LEGACY_PENDING_KEYS, loadPending, markInflight, parsePending, prune, readInbox, removeConfirmed, removeInbox, resetPending, runEntries, savePending, withBests } from "../sync-state";
 
 const DAY = 86_400_000;
 const NOW = Date.UTC(2026, 10, 28, 4);
@@ -78,13 +78,14 @@ describe("J1 J2 本機紀錄", () => {
 
 describe("P4 P5 帳號紀錄的檢查", () => {
   const entry = (over: Partial<BestEntry> = {}): BestEntry => ({ mode: "fixed", score: 800, timeMs: 40_000, achievedAt: NOW, ...over });
-  const body = (bests: unknown[]) => ({ rules: 2, syncId: "abcdefgh12", playerId: "p1", bests });
+  const body = (bests: unknown[]) => ({ rules: 3, syncId: "abcdefgh12", playerId: "p1", bests });
   it("P5 格式或範圍不對整批拒絕：mode 只能 fixed、random；分數 0～1000 整數；時間 1 秒～30 分鐘", () => {
     expect(parseSyncBody(body([entry()]), NOW)?.bests).toHaveLength(1);
-    // P12 第 1 版的前端不帶規則版本（或帶錯）：整批拒絕
+    // P12 第 1、2 版的前端不帶規則版本（或帶舊的）：整批拒絕
     const { rules: _rules, ...old } = body([entry()]);
     expect(parseSyncBody(old, NOW)).toBeNull();
     expect(parseSyncBody({ ...body([entry()]), rules: 1 }, NOW)).toBeNull();
+    expect(parseSyncBody({ ...body([entry()]), rules: 2 }, NOW)).toBeNull();
     for (const bad of [{ mode: "daily" }, { score: 1001 }, { score: 1.5 }, { timeMs: 999 }, { timeMs: 30 * 60_000 + 1 }, { extra: 1 }]) {
       expect(parseSyncBody(body([entry(), { ...entry(), ...bad }]), NOW), JSON.stringify(bad)).toBeNull();
     }
@@ -115,7 +116,7 @@ describe("P8 待上傳的狀態（冪等的取最佳）", () => {
     expect(savePending(store, state)).toBe(true);
     removeInbox(store, inbox.keys);
     expect(readInbox(store).keys).toHaveLength(0);
-    expect(parsePending(store.getItem("game-station:monk-soup-tower:pending:v2"))?.bests).toHaveLength(1);
+    expect(parsePending(store.getItem("game-station:monk-soup-tower:pending:v3"))?.bests).toHaveLength(1);
     resetPending(store);
   });
   it("送出成功只移除不比送出那筆好的（送出期間新增的更好的留著）", () => {
@@ -144,7 +145,7 @@ describe("同步強化（docs/plans/sync-hardening.md）", () => {
     // 存進瀏覽器、讀得回來
     const store = memory();
     savePending(store, sent);
-    expect(parsePending(store.getItem("game-station:monk-soup-tower:pending:v2"))?.inflight).toEqual(sent.inflight);
+    expect(parsePending(store.getItem("game-station:monk-soup-tower:pending:v3"))?.inflight).toEqual(sent.inflight);
     resetPending(store);
     // 同一個 owner 之前沒確認的一起算
     expect(markInflight(sent, "A", [e(850)]).inflight?.bests).toEqual([e(850), e(300, "random")]);
@@ -160,21 +161,21 @@ describe("J3 J8 成績代碼", () => {
   it("J3 編碼後解碼：規則版本、模式、塔號、湯量、溫度、時間、得分；得分由湯量與溫度算出", () => {
     const shared = { mode: "random" as const, seed: 4321, soup: 960, temp: 68, timeMs: 40_000, score: scoreOf(960, 68), newRecord: true };
     const code = encodeRun(shared);
-    expect(Buffer.from(code.replace(/-/g, "+").replace(/_/g, "/"), "base64")[0]).toBe(2);
-    expect(decodeRun(code)).toMatchObject({ ...shared, score: 845, grade: "S", band: "veryWarm", legacy: false });
+    expect(Buffer.from(code.replace(/-/g, "+").replace(/_/g, "/"), "base64")[0]).toBe(3);
+    expect(decodeRun(code)).toMatchObject({ ...shared, score: 768, grade: "S", band: "veryWarm", legacy: false });
     const fixed = decodeRun(encodeRun({ mode: "fixed", seed: null, soup: 1000, temp: 59.5, timeMs: 30_000, score: scoreOf(1000, 59.5), newRecord: false }))!;
-    expect(fixed).toMatchObject({ seed: null, temp: 59.5, score: 795 });
+    expect(fixed).toMatchObject({ seed: null, temp: 59.5, score: 658 });
   });
   it("J3 P5 能上傳、能分享的時間範圍和伺服器一致：1 秒～30 分鐘（超過的照常結算，但不送、不分享）", () => {
     expect([shareable(999), shareable(1000), shareable(30 * 60_000), shareable(30 * 60_000 + 1)]).toEqual([false, true, true, false]);
     const tooLong = { mode: "fixed" as const, seed: null, soup: 500, temp: 60, timeMs: 30 * 60_000 + 1, score: scoreOf(500, 60), newRecord: false };
     expect(decodeRun(encodeRun(tooLong))).toBeNull();
-    expect(parseSyncBody({ rules: 2, syncId: "abcdefgh12", playerId: "p", bests: [{ mode: "fixed", score: 250, timeMs: 30 * 60_000 + 1, achievedAt: NOW }] }, NOW)).toBeNull();
+    expect(parseSyncBody({ rules: 3, syncId: "abcdefgh12", playerId: "p", bests: [{ mode: "fixed", score: 250, timeMs: 30 * 60_000 + 1, achievedAt: NOW }] }, NOW)).toBeNull();
   });
   it("J3 分數對不上、被改過、格式不對都回傳 null，不丟錯誤；溫度編碼最多 80℃", () => {
     const run = { mode: "fixed" as const, seed: null, soup: 900, temp: 58.4, timeMs: 50_000, score: scoreOf(900, 58.4), newRecord: false };
     const good = encodeRun(run);
-    expect(decodeRun(good)?.score).toBe(706);
+    expect(decodeRun(good)?.score).toBe(576);
     expect(decodeRun(encodeRun({ ...run, score: 999 }))).toBeNull();
     expect(decodeRun(encodeRun({ ...run, temp: 81, score: scoreOf(900, 80) }))?.temp).toBe(80);
     expect(decodeRun(encodeRun({ ...run, mode: "random", seed: 0 }))).toBeNull();
@@ -189,26 +190,33 @@ describe("J3 J8 成績代碼", () => {
     expect(decodeRun(code)).toMatchObject({ legacy: true, score: 845, grade: "S", temp: 68, seed: 4321 });
     expect(decodeRun(encodeLegacyRun({ mode: "fixed", seed: null, soup: 960, timeMs: 40_000, score: 846, newRecord: false }))).toBeNull();
   });
+  it("J8 第 2 版的成績代碼（dbafd90 的程式實際產出）照樣解得開，分數與評級用第 2 版規則，標成舊版", () => {
+    // 湯 800、62℃：第 2 版 656 分 A；第 3 版規則會是 560 分 B
+    expect(decodeRun("AgEAABDhAyACbAAAyyACkOU")).toMatchObject({ legacy: true, mode: "random", seed: 4321, soup: 800, temp: 62, timeMs: 52_000, score: 656, grade: "A" });
+    expect(scoreOf(800, 62)).toBe(560);
+    // 第 2 版代碼改成第 3 版的分數就對不上
+    expect(decodeRun(encodeRun({ mode: "random", seed: 4321, soup: 800, temp: 62, timeMs: 52_000, score: 560, newRecord: false }, 2))).toBeNull();
+  });
 });
 
-describe("J1 P12 第 1 版的本機資料", () => {
-  it("J1 讀本機紀錄時刪掉第 1 版的鍵，新紀錄存在第 2 版的鍵", () => {
+describe("J1 P12 第 1、2 版的本機資料", () => {
+  it("J1 讀本機紀錄時刪掉第 1、2 版的鍵，新紀錄存在第 3 版的鍵", () => {
     const store = memory();
-    store.setItem(LEGACY_KEY, JSON.stringify({ fixed: { score: 900, timeMs: 1 }, random: null, floors: { fixed: 6, random: null } }));
+    for (const key of LEGACY_KEYS) store.setItem(key, JSON.stringify({ fixed: { score: 900, timeMs: 1 }, random: null, floors: { fixed: 6, random: null } }));
     expect(loadRecords(store)).toEqual(emptyRecords());
-    expect(store.getItem(LEGACY_KEY)).toBeNull();
-    expect(RECORDS_KEY).toBe("game-station:monk-soup-tower:v2");
+    for (const key of LEGACY_KEYS) expect(store.getItem(key)).toBeNull();
+    expect(RECORDS_KEY).toBe("game-station:monk-soup-tower:v3");
   });
-  it("P12 待上傳佇列裡第 1 版的紀錄（舊 pending 與舊 inbox）收走時刪掉、不送", () => {
+  it("P12 待上傳佇列裡第 1、2 版的紀錄（舊 pending 與舊 inbox）收走時刪掉、不送", () => {
     const store = memory();
-    store.setItem(LEGACY_PENDING_KEY, JSON.stringify({ guestSyncId: "guestsync01", bests: [{ mode: "fixed", score: 900, timeMs: 40_000, achievedAt: NOW }] }));
-    store.setItem(`${LEGACY_INBOX_PREFIX}old1`, JSON.stringify([{ mode: "fixed", score: 950, timeMs: 40_000, achievedAt: NOW }]));
+    for (const key of LEGACY_PENDING_KEYS) store.setItem(key, JSON.stringify({ guestSyncId: "guestsync01", bests: [{ mode: "fixed", score: 900, timeMs: 40_000, achievedAt: NOW }] }));
+    for (const prefix of LEGACY_INBOX_PREFIXES) store.setItem(`${prefix}old1`, JSON.stringify([{ mode: "fixed", score: 950, timeMs: 40_000, achievedAt: NOW }]));
     addToInbox(store, runEntries({ mode: "fixed", score: 700, timeMs: 40_000 }, NOW), "new1");
     const inbox = readInbox(store);
     expect(inbox.batch).toEqual([{ mode: "fixed", score: 700, timeMs: 40_000, achievedAt: NOW }]);
     removeInbox(store, inbox.keys);
-    expect(store.getItem(LEGACY_PENDING_KEY)).toBeNull();
-    expect(store.getItem(`${LEGACY_INBOX_PREFIX}old1`)).toBeNull();
+    for (const key of LEGACY_PENDING_KEYS) expect(store.getItem(key)).toBeNull();
+    for (const prefix of LEGACY_INBOX_PREFIXES) expect(store.getItem(`${prefix}old1`)).toBeNull();
     resetPending(store);
   });
 });
@@ -216,12 +224,22 @@ describe("J1 P12 第 1 版的本機資料", () => {
 describe("M 音效混音", () => {
   it("M2 事件對應音效；湯晃聲隨 |θ| 變大；跑分音 1.2 秒內播完", () => {
     expect(new Set(SOUND_FILES).size).toBe(SOUND_FILES.length);
-    expect(SOUND_FILES).toHaveLength(17);
-    expect(soundFor({ type: "hit", x: 0, z: 0, dx: 1, dz: 0, lost: 120 })).toBe("bell-hit.mp3");
+    expect(SOUND_FILES).toHaveLength(16);
+    for (const gone of ["bell-swing.mp3", "bell-hit.mp3", "eave-spray.mp3"]) expect(SOUND_FILES as readonly string[]).not.toContain(gone);
+    expect(soundFor({ type: "near", x: 0, z: 0, why: "edge" })).toBe("heartbeat.mp3");
+    expect(soundFor({ type: "relief" })).toBe("relief.mp3");
+    expect(soundFor({ type: "collapse", rot: 0 })).toBe("fall.mp3");
+    expect(soundFor({ type: "gust", on: true })).toBe("wind-gust.mp3");
+    expect(soundFor({ type: "gust", on: false })).toBeNull();
     expect(soundFor({ type: "step", slip: false, x: 0, z: 0 })).toBe("step-wood.mp3");
     expect(soundFor({ type: "step", slip: true, x: 0, z: 0 })).toBe("step-slip.mp3");
-    expect(soundFor({ type: "spill", x: 0, z: 0, dx: 1, dz: 0 })).toBe("spill.mp3");
-    expect(soundFor({ type: "fall", x: 0, z: 0 })).toBe("fall.mp3");
+    expect(soundFor({ type: "spill", x: 0, z: 0, dx: 1, dz: 0, lost: 60 })).toBe("spill.mp3");
+    expect(soundFor({ type: "fall", kind: "edge", x: 0, z: 0, tx: 0, tz: 1, v: 1, y: 0, rail: null, rot: null })).toBe("fall.mp3");
+    // 摔下去：墜落聲＋心跳；腐板塌掉時 collapse 已播墜落聲，fall 只補心跳
+    expect(soundsFor({ type: "fall", kind: "edge", x: 0, z: 0, tx: 0, tz: 1, v: 1, y: 0, rail: null, rot: null })).toEqual(["fall.mp3", "heartbeat.mp3"]);
+    expect(soundsFor({ type: "fall", kind: "rot", x: 0, z: 0, tx: 0, tz: 1, v: 1, y: 0, rail: null, rot: null })).toEqual(["heartbeat.mp3"]);
+    expect(soundsFor({ type: "collapse", rot: 0 })).toEqual(["fall.mp3"]);
+    expect(soundsFor({ type: "gust", on: false })).toEqual([]);
     expect(soundFor({ type: "cold" })).toBe("soup-cold.mp3");
     expect(soundFor({ type: "summit" })).toBe("summit-bell.mp3");
     expect(soundFor({ type: "floor", floor: 2 })).toBe("floor-clear.mp3");
@@ -232,6 +250,27 @@ describe("M 音效混音", () => {
     expect(Math.max(...tickTimes())).toBeLessThan(1.2);
     // 還沒交檔：不送請求
     expect(typeof AUDIO_READY).toBe("boolean");
+  });
+});
+
+describe("T14 套用 0010 清空第 2 版紀錄；排行榜快取帶規則版本", () => {
+  it("T14 快取路徑帶 v3：清空第 2 版紀錄後不會讀到舊的快取", () => {
+    expect(topCachePath("fixed", "")).toBe("/__edge-cache/monk-soup-tower/leaderboard/v3/fixed/all");
+  });
+  it("T14 套到 0009 時放進第 2 版的成績，套用 0010 後公開榜是空的；之後第 3 版的成績照常出現在公開榜", async () => {
+    const { d1, raw, migrateRest } = sqliteD1({ before: "0010" });
+    addPlayer(raw, "old", "google");
+    addPlayer(raw, "new", "google");
+    const insert = (id: string, score: number) =>
+      raw.prepare("INSERT INTO monk_soup_tower_bests (player_id, mode, score, time_ms, achieved_at) VALUES (?, 'fixed', ?, 50000, ?)").run(id, score, iso(NOW - 1000));
+    insert("old", 900);
+    expect((await readMonkTop(d1, "fixed", NOW)).rows.map((row) => row.score)).toEqual([900]);
+    migrateRest();
+    expect((await readMonkTop(d1, "fixed", NOW)).total).toBe(0);
+    insert("new", 610);
+    const top = await readMonkTop(d1, "fixed", NOW);
+    expect(top.rows.map((row) => row.score)).toEqual([610]);
+    expect(top.total).toBe(1);
   });
 });
 
@@ -335,6 +374,15 @@ describe("T 排行榜（SQL）", () => {
     const columns = (raw.prepare("PRAGMA table_info(monk_soup_tower_bests)").all() as { name: string }[]).map((c) => c.name);
     expect(columns).toEqual(["player_id", "mode", "score", "time_ms", "achieved_at"]);
   });
+  it("L5 migration 0010（第 3 版）只清空 monk_soup_tower_bests 的資料，不改表結構、不動其他表", () => {
+    const sql = readFileSync(join(process.cwd(), "migrations/0010_clear_monk_soup_tower_bests_v3.sql"), "utf8");
+    const statements = sql
+      .split("\n")
+      .filter((line) => !line.trim().startsWith("--") && line.trim() !== "")
+      .join("\n")
+      .trim();
+    expect(statements).toBe('DELETE FROM "monk_soup_tower_bests";');
+  });
 });
 
 describe("K SEO 與文字", () => {
@@ -345,11 +393,11 @@ describe("K SEO 與文字", () => {
       expect(meta.description).toBe(dictionaries[locale].monkSoupTower.metaDescription);
       expect(meta.canonical).toContain("/games/monk-soup-tower");
     }
-    const code = encodeRun({ mode: "fixed", seed: null, soup: 960, temp: 68, timeMs: 40_000, score: 845, newRecord: false });
+    const code = encodeRun({ mode: "fixed", seed: null, soup: 960, temp: 68, timeMs: 40_000, score: 768, newRecord: false });
     const shared = sharedMetadata("en", "monk-soup-tower", code);
     expect(shared.noindex).toBe(true);
     expect(JSON.stringify(shared.openGraph)).toContain(`/en/games/monk-soup-tower/r/${code}/card`);
-    expect(sharedBanner("en", code)).toContain("845");
+    expect(sharedBanner("en", code)).toContain("768");
     expect(sharedBanner("en", "bad")).toBeNull();
   });
   it("K4 遊戲名七種語言用設計稿第 11 節的版本", () => {

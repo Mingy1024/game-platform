@@ -2,7 +2,7 @@ import { CAMERA, FADE, SAFE } from "./config";
 import type { Vec2 } from "./layouts";
 
 /**
- * 鏡頭（F4、F5、F6、G5，第 2 版）。three.js 的場景照這裡的數值擺鏡頭；
+ * 鏡頭（F4、F5、F6、G7，第 3 版）。three.js 的場景照這裡的數值擺鏡頭；
  * 另外提供不依賴 three.js 的投影計算，單元測試用它檢查版型在畫線鏡頭下有沒有落在畫面內（D7）。
  */
 export type Vec3 = [number, number, number];
@@ -11,7 +11,7 @@ export type CameraPose = { pos: Vec3; target: Vec3; fov: number };
 const rad = (deg: number) => (deg * Math.PI) / 180;
 
 /**
- * 畫線鏡頭（F4）：整層近俯視，從正上方偏前 70° 往下看；距離讓水平剛好放進 11.5 單位（每層的路在畫面上一樣寬）。
+ * 畫線鏡頭（F4）：整層近俯視，從正上方偏前 68° 往下看；距離讓水平剛好放進 11.5 單位（每層的路在畫面上一樣寬）。
  * aspect：畫面寬 ÷ 高
  */
 export function drawCamera(aspect: number): CameraPose {
@@ -30,17 +30,30 @@ export function outwardOf(p: Vec2, previous: Vec2): Vec2 {
 }
 
 /**
- * 走路鏡頭（F5）：在和尚離塔心方向的外側、仰角 52°、距離 12；看的點在和尚前方 1.2、往塔心 1.8（和尚落在畫面中下方）。
+ * 走路鏡頭（F5）：和尚後方 3.0、往塔外 1.9、高 1.95，看和尚前方 1.8（順著迴廊往前看，和尚落在畫面中下方）。
  * p：和尚的位置；(tx, tz)：面向；y：腳下高度；out：outwardOf 的結果
  */
 export function walkCamera(p: Vec2, tx: number, tz: number, y: number, out: Vec2): CameraPose {
   const w = CAMERA.walk;
-  const target: Vec3 = [p.x + tx * w.ahead - out.x * w.inward, y + w.lookY, p.z + tz * w.ahead - out.z * w.inward];
-  const flat = w.distance * Math.cos(rad(w.elevation));
-  return { pos: [target[0] + out.x * flat, target[1] + w.distance * Math.sin(rad(w.elevation)), target[2] + out.z * flat], target, fov: w.fov };
+  const pos: Vec3 = [p.x - tx * w.behind + out.x * w.outward, y + w.height, p.z - tz * w.behind + out.z * w.outward];
+  const target: Vec3 = [p.x + tx * w.ahead, y + w.lookY, p.z + tz * w.ahead];
+  return { pos, target, fov: w.fov };
 }
 
-/** 跟拍的指數平滑：每秒 4（F5）。回傳這一格要往目標移動的比例 */
+/**
+ * 墜落的正面特寫（G7）：和尚前方 4.2、往塔外偏 0.9、比腳下高 1.7，看著和尚的上半身。
+ * (tx, tz)：踩空時的面向；out：往塔外的方向
+ */
+export function fallCloseCamera(p: Vec2, tx: number, tz: number, y: number, out: Vec2): CameraPose {
+  const f = CAMERA.fall;
+  return {
+    pos: [p.x + tx * f.front + out.x * f.side, y + f.height, p.z + tz * f.front + out.z * f.side],
+    target: [p.x, y + 0.9, p.z],
+    fov: f.fov,
+  };
+}
+
+/** 跟拍的指數平滑：每秒 3（F5）。回傳這一格要往目標移動的比例 */
 export const followFactor = (dt: number): number => 1 - Math.exp(-CAMERA.walk.follow * dt);
 
 /**
